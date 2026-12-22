@@ -1,0 +1,54 @@
+name: Build and test
+on:
+  push: { branches: [main] }
+  pull_request:
+concurrency: { group: '${{ github.ref }}', cancel-in-progress: true }
+permissions: { contents: read }
+env:
+  # Both are public values that ship inside the app. Set them under Settings > Secrets and variables > Actions > Variables.
+  VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+  VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: CHROME=$(which google-chrome) NO_GPU=1 SIZES=phone,desktop npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: screenshots, path: test-shots }
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci && npm run sync
+      - run: ./gradlew assembleDebug bundleRelease --console=plain
+        working-directory: android
+      # Install this one on a phone to try the game.
+      - uses: actions/upload-artifact@v4
+        with: { name: midpoint-android-test, path: android/app/build/outputs/apk/debug/*.apk }
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run sync
+      - run: >
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
