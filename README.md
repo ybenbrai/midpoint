@@ -7,25 +7,21 @@ A two-player card game about landing exactly halfway. One codebase for web, iOS 
     npm install
     npm run dev            # http://localhost:5173
 
-Games against the House work straight away. Online play needs a Supabase project.
+Games against the House work without a connection.
 
-## Turn on online play
+## Online play
 
-1. Create a project at supabase.com.
-2. Deploy the database and match server:
+The Supabase project is set up and `.env.local` holds its public address and key. To use another project, copy
+`.env.example` to `.env.local`, fill it in, and send everything to it:
 
-       npx supabase login
-       npx supabase link --project-ref YOUR_REF
-       npx supabase db push
-       npx supabase functions deploy match
+    npx supabase login
+    npx supabase link --project-ref YOUR_REF
+    npx supabase db push --remote
+    npx supabase config push               # sign-in settings from supabase/config.toml
+    npx supabase functions deploy match --remote --use-api
+    node tests/live.mjs                    # checks it with throwaway accounts
 
-3. In the dashboard, under Authentication:
-   - Enable **anonymous sign-ins** (guests use these for private rooms).
-   - Add your site URL and `com.midpoint.cards://auth` to the redirect URLs.
-   - Enable the Google and Apple providers with your own credentials.
-4. Copy `.env.example` to `.env.local`, fill in the project URL and anon key, and restart.
-
-`supabase/config.toml` covers local development only, so step 3 has to be done in the dashboard.
+Reports about player names arrive in the `reports` table.
 
 ## Build the apps
 
@@ -34,6 +30,9 @@ Games against the House work straight away. Online play needs a Supabase project
 
 Both build the web app, copy it into the native project and open the IDE. Before a store release, change the app id
 `com.midpoint.cards` everywhere it appears (`grep -r com.midpoint.cards --exclude-dir=node_modules .`).
+
+GitHub builds and tests the web, Android and iOS apps on every push. Each run has an Android test app to download
+(Actions > a run > midpoint-android-test). [store/README.md](store/README.md) covers releasing to the stores.
 
 ## Tests
 

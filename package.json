@@ -1,7 +1,7 @@
 {
   "name": "midpoint",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,6 +20,7 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "^9.2.0",
     "@capacitor/preferences": "^9.0.3",
     "@fontsource-variable/playfair-display": "^5.3.1",

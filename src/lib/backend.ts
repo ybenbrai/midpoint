@@ -88,10 +88,53 @@ export function watchMatch(matchId: string, onRow: (row: MatchRow) => void) {
   };
 }
 
+/** An online match this player left without finishing, if it can still be played. */
+export async function findUnfinished(): Promise<string | null> {
+  if (!supabase || !(await supabase.auth.getSession()).data.session) return null;
+  const recent = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data } = await supabase.from('match_views').select('match_id')
+    .eq('view->>over', 'false').gt('deadline', recent).order('deadline', { ascending: false }).limit(1);
+  return data?.[0]?.match_id ?? null;
+}
+
+export async function reportOpponent(matchId: string): Promise<void> {
+  const { error } = await client().rpc('report_opponent', { p_match: matchId });
+  if (error) throw new Error('Could not send the report. Try again.');
+}
+
+/** Where links in emails and sign-in pages lead back to. */
+export const returnTo = native ? NATIVE_REDIRECT : window.location.origin;
+
+/** The other ways to sign in that are switched on in the Supabase dashboard. */
+export async function providers(): Promise<Provider[]> {
+  const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } }).catch(() => null);
+  const { external = {} } = res?.ok ? await res.json() : {};
+  return (['apple', 'google'] as const).filter((p) => external[p]);
+}
+
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: 'Wrong email or password.',
+  user_already_exists: 'That email already has an account. Log in instead.',
+  email_exists: 'That email already has an account. Log in instead.',
+  email_not_confirmed: 'Open the link in your confirmation email first.',
+  email_address_invalid: 'That email address doesn\'t look right.',
+  email_address_not_authorized: 'We can\'t send email to that address yet.',
+  over_email_send_rate_limit: 'Too many emails sent. Try again in an hour.',
+  over_request_rate_limit: 'Too many tries. Wait a few minutes.',
+  weak_password: 'Choose a longer password, 8 or more characters.',
+  same_password: 'That is already your password.',
+};
+/** Turns a sign-in error into something fit to show the player. */
+export function authMessage(e: unknown): string {
+  const { code, name } = e as { code?: string; name?: string };
+  if (name === 'AuthRetryableFetchError') return 'Could not reach the server. Check your connection.';
+  return (code && MESSAGES[code]) || 'That didn\'t work. Try again.';
+}
+
 export async function signInWith(provider: Provider): Promise<void> {
   const { data, error } = await client().auth.signInWithOAuth({
     provider,
-    options: { redirectTo: native ? NATIVE_REDIRECT : window.location.origin, skipBrowserRedirect: native },
+    options: { redirectTo: returnTo, skipBrowserRedirect: native },
   });
   if (error) throw error;
   if (native && data.url) await Browser.open({ url: data.url });

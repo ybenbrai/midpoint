@@ -2,7 +2,7 @@
 // this file only stands in for Supabase's HTTP layer. Realtime is absent, so it also
 // proves that the polling fallback works.
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import puppeteer from 'puppeteer-core';
@@ -17,7 +17,7 @@ process.env.VITE_SUPABASE_ANON_KEY = 'test';
 
 const db = new PGlite();
 await db.exec(readFileSync('tests/supabase-stub.sql', 'utf8'));
-await db.exec(readFileSync('supabase/migrations/20261222000000_init.sql', 'utf8'));
+for (const file of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
 const rpc = async (name, args) => {
   const keys = Object.keys(args);
   const values = Object.values(args).map((v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v));

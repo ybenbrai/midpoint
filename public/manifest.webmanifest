@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "Midpoint",
+  "short_name": "Midpoint",
+  "description": "A tactical card game. Land exactly halfway between two cards to score seven.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "background_color": "#04060b",
+  "theme_color": "#04060b",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "/icons/192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

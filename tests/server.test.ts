@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { handle, type MatchRequest, type Rpc } from '../supabase/functions/_shared/service.ts';
@@ -29,7 +29,7 @@ async function asUser<T>(id: string, sql: string) {
 
 beforeAll(async () => {
   await db.exec(readFileSync('tests/supabase-stub.sql', 'utf8'));
-  await db.exec(readFileSync('supabase/migrations/20261222000000_init.sql', 'utf8'));
+  for (const file of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
   for (const [id, name] of [[A, 'Ada'], [B, 'Bo'], [C, 'A name that is far too long to fit'], [D, '']])
     await db.query('insert into auth.users values ($1, $2)', [id, JSON.stringify({ name })]);
 });
@@ -53,6 +53,15 @@ it('creates profiles with usable names', async () => {
   expect(rows.map((r) => r.name)).toEqual(['Ada', 'Bo', 'A name that is far t', 'Player 0000']);
 });
 
+it('replaces offensive and invisible names, and leaves ordinary ones alone', async () => {
+  const rename = async (name: string) => {
+    await asUser(A, `update profiles set name = '${name}' where id = '${A}'`);
+    return (await db.query<{ name: string }>('select name from profiles where id=$1', [A])).rows[0]!.name;
+  };
+  for (const bad of ['Sh1tty', 'f u c k', 'The House', 'ADMIN', 'xX_Hitler_Xx', '\u200b\u200b']) expect(await rename(bad), bad).toBe('Player 0000');
+  for (const good of ['Dickens', 'Grape', 'Zoë', '李雷', 'Player 7', 'Housemate', 'Ada']) expect(await rename(good)).toBe(good);
+});
+
 describe('private rooms', () => {
   it('plays a full match by code without touching ELO', async () => {
     const { id, code } = await send(A, { op: 'create' }, true);
@@ -67,6 +76,15 @@ describe('private rooms', () => {
     const { rows } = await db.query<{ elo: number }>('select elo from profiles where id in ($1,$2)', [A, B]);
     expect(rows.map((r) => r.elo)).toEqual([1000, 1000]);
   });
+});
+
+it('lets players report only someone they played', async () => {
+  const { id, code } = await send(A, { op: 'create' });
+  await send(B, { op: 'join', code });
+  for (const user of [A, A, C]) await asUser(user, `select report_opponent('${id}')`);
+  expect((await db.query('select reporter, reported, name from reports')).rows).toEqual([{ reporter: A, reported: B, name: 'Bo' }]);
+  await expect(asUser(A, 'select * from reports')).rejects.toThrow('permission denied');
+  await send(A, { op: 'resign', matchId: id });
 });
 
 describe('ranked', () => {

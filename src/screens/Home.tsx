@@ -1,21 +1,27 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Difficulty } from '@/game/ai';
 import type { Screen } from '@/App';
+import { supabase } from '@/lib/backend';
+import { useTable } from '@/store/game';
 import { STAKE, useProfile } from '@/store/profile';
 import { Coin, Frame, Logo, NeonButton, Spark } from '@/ui/Hud';
 
 const TIERS: { id: Difficulty; name: string }[] = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
 const RIVALS: { id: 'room' | 'ranked'; name: string }[] = [{ id: 'room', name: 'Private room' }, { id: 'ranked', name: 'Ranked' }];
 
-export function Home({ go, playHouse }: { go: (s: Screen) => void; playHouse: () => void }) {
+export function Home({ go, playHouse, resume }: { go: (s: Screen) => void; playHouse: () => void; resume: () => void }) {
   const { difficulty, update, name, account, coins } = useProfile();
   const [rival, setRival] = useState<'room' | 'ranked'>('room');
+  const { unfinished, checkOnline } = useTable();
+  useEffect(() => { void checkOnline(); }, [checkOnline, account]);
   return (
     <main className="backdrop screen flex flex-col overflow-y-auto">
       <header className="flex items-center justify-between gap-3">
         <Logo />
         <div className="balance" aria-label={`Balance ${coins.toLocaleString()}`}><Coin />{coins.toLocaleString()}</div>
       </header>
+
+      {unfinished && <button className="btn-main mx-auto mt-3" onClick={resume}>Continue your {'online' in unfinished ? 'online match' : 'match'}</button>}
 
       <div className="my-auto py-2 sm:py-4">
         <h1 className="title">CHOOSE YOUR BET</h1>
@@ -33,6 +39,7 @@ export function Home({ go, playHouse }: { go: (s: Screen) => void; playHouse: ()
 
       <nav className="flex flex-wrap justify-end gap-x-3 gap-y-1">
         <button className="link min-w-0" onClick={() => go('profile')}><span className="truncate">{name}{account && ` ${account.elo}`}</span></button>
+        {supabase && !account && <button className="link" onClick={() => go('profile')}>LOG IN</button>}
         <button className="link" onClick={() => go('settings')}>SETTINGS</button>
         <button className="link" onClick={() => go('leaderboard')}>LEADERBOARD</button>
         <button className="link" onClick={() => go('rules')}>HOW TO PLAY</button>

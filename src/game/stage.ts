@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import type { Card, LastMove, PlayerView } from '@engine';
 import { sfx } from '@/lib/audio';
+import { buzz } from '@/lib/haptics';
 import { burst } from '@/ui/Sparks';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -145,6 +146,7 @@ function impact(landing: Landing, still: boolean) {
   const midpoint = move.points === 7;
   const steal = move.type === 'steal';
   sfx.slam();
+  (midpoint || steal ? buzz.big : buzz.land)();
   if (midpoint) sfx.midpoint();
   if (steal) sfx.steal();
   if (still) return;

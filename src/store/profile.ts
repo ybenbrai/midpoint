@@ -6,6 +6,7 @@ import { MATCH_TABLE } from '@/game/numbers';
 import { DEFAULT_TABLE } from '@/game/tables';
 import { setFireEnabled } from '@/game/fire';
 import { setSoundEnabled } from '@/lib/audio';
+import { setHapticsEnabled } from '@/lib/haptics';
 import { setMusic } from '@/lib/music';
 import { DEFAULT_MUSIC } from '@/lib/pieces';
 import { supabase } from '@/lib/backend';
@@ -46,6 +47,9 @@ interface Saved {
   musicVolume: number;
   /** Animated flames. Off means a steady glow. */
   fire: boolean;
+  vibration: boolean;
+  /** First-match tips this player has already been shown. */
+  tips: string[];
   difficulty: Difficulty;
   history: MatchRecord[];
   /** Play money. It can't be bought, sold or cashed out. */
@@ -55,7 +59,9 @@ interface Saved {
 interface ProfileState extends Saved {
   loaded: boolean;
   account: Account | null;
-  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'difficulty'>>) => void;
+  /** They followed a reset link from an email and still have to choose a new password. */
+  recovering: boolean;
+  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty'>>) => void;
   record: (r: MatchRecord) => void;
   /** Sends name, avatar and cards to the server, so the other player sees them. */
   publish: () => Promise<void>;
@@ -93,7 +99,7 @@ export const CARD_BACKS: { id: string; name: string; goal: string; unlocked: (s:
 
 const guest = (): Saved => ({
   name: `Guest ${Math.floor(1000 + Math.random() * 9000)}`,
-  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, difficulty: 'medium', history: [], coins: START_COINS,
+  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS,
 });
 
 const report = (what: string) => ({ error }: { error: unknown }) => {
@@ -104,6 +110,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   ...guest(),
   loaded: false,
   account: null,
+  recovering: false,
 
   update: (patch) => {
     set(patch);
@@ -114,7 +121,12 @@ export const useProfile = create<ProfileState>((set, get) => ({
     const id = (await supabase?.auth.getSession())?.data.session?.user.id;
     if (!supabase || !id) return;
     const { name, cardBack, deck, tabletop, numbers, flame, avatar } = get();
-    await supabase.from('profiles').update({ name, card_back: cardBack, deck, tabletop, numbers, flame, avatar }).eq('id', id).then(report('your profile'));
+    await supabase.from('profiles').update({ name, card_back: cardBack, deck, tabletop, numbers, flame, avatar }).eq('id', id).select('name').maybeSingle()
+      .then((saved) => {
+        report('your profile')(saved);
+        // The server replaces names that aren't allowed.
+        if (saved.data && saved.data.name !== name && get().name === name) set({ name: saved.data.name });
+      });
   },
 
   record: (r) => {
@@ -159,8 +171,8 @@ export const useProfile = create<ProfileState>((set, get) => ({
 
   signOut: async () => {
     await supabase?.auth.signOut();
-    const { sound, music, piece, musicVolume, fire, difficulty } = get();
-    set({ ...guest(), sound, music, piece, musicVolume, fire, difficulty, account: null });
+    const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty } = get();
+    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, account: null, recovering: false });
   },
 }));
 
@@ -177,16 +189,18 @@ export async function loadProfile() {
     console.warn('Saved profile was unreadable, starting a new one.');
   }
   useProfile.setState({ loaded: true });
-  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, difficulty, history, coins }: ProfileState) => {
+  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins }: ProfileState) => {
     setSoundEnabled(sound);
     setMusic({ on: music, piece, volume: musicVolume });
     setFireEnabled(fire);
-    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, difficulty, history, coins } satisfies Saved));
+    setHapticsEnabled(vibration);
+    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins } satisfies Saved));
   };
   save(useProfile.getState());
   useProfile.subscribe(save);
   supabase?.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') useProfile.setState({ recovering: true });
     // Supabase calls made inside this callback deadlock, so defer them.
-    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') setTimeout(() => void useProfile.getState().refreshAccount(), 0);
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'PASSWORD_RECOVERY') setTimeout(() => void useProfile.getState().refreshAccount(), 0);
   });
 }

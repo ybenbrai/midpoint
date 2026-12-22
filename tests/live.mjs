@@ -72,6 +72,9 @@ try {
   check('make a move', !moved.error, moved.error);
   for (let i = 0; i < 20 && !live; i++) await sleep(250);
   check('the move arrives live', live);
+  check('report a player', !(await a.db.rpc('report_opponent', { p_match: room.id })).error);
+  await b.db.from('profiles').update({ name: 'Hitler' }).eq('id', b.id);
+  check('offensive names are replaced', (await profile(b)).name.startsWith('Player '));
   check('resign', !(await call(guest, { op: 'resign', matchId: room.id })).error);
 
   // Ranked: two accounts find each other, and the rating follows the result.

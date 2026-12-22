@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Card } from '@engine';
+import type { Screen } from '@/App';
+import { canVibrate } from '@/lib/haptics';
 import { AVATARS, DECKS, DeckProvider, avatarSrc, deckOf } from '@/game/decks';
 import { COLUMNS, PALETTES, isLocked } from '@/game/flames';
 import { MATCH_TABLE, NUMBERS, markerFire, NumbersProvider, numbersFor } from '@/game/numbers';
@@ -13,8 +15,8 @@ import { Sheet } from '@/ui/Sheet';
 
 const SAMPLE: Card[] = [{ id: 1, rank: 7, suit: 0 }, { id: 2, rank: 12, suit: 3 }, { id: 3, rank: 0, suit: 0 }];
 
-export function Settings({ onBack }: { onBack: () => void }) {
-  const { name, avatar, deck, tabletop, numbers, flame, cardBack, sound, music, piece, musicVolume, fire, history, update } = useProfile();
+export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) => void }) {
+  const { name, avatar, deck, tabletop, numbers, flame, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, history, update } = useProfile();
   const [draft, setDraft] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const stats = statsOf(history);
@@ -128,6 +130,15 @@ export function Settings({ onBack }: { onBack: () => void }) {
       <Heading>Sound and effects</Heading>
       <Switch label="Sound effects" on={sound} onChange={(v) => update({ sound: v })} />
       <Switch label="Live fire" note="Turn off for a steady glow on slower devices" on={fire} onChange={(v) => update({ fire: v })} />
+      {canVibrate && <Switch label="Vibration" on={vibration} onChange={(v) => update({ vibration: v })} />}
+
+      <Heading>Help and information</Heading>
+      <div className="-ml-3 flex flex-wrap">
+        {tips.length > 0 && <button className="btn-quiet" onClick={() => update({ tips: [] })}>Show the first-match tips again</button>}
+        <button className="btn-quiet" onClick={() => go('privacy')}>Privacy</button>
+        <button className="btn-quiet" onClick={() => go('terms')}>Terms</button>
+      </div>
+      <p className="mt-2 text-sm text-muted">Midpoint {__VERSION__}. Coins are play money: they can't be bought, sold or cashed out.</p>
     </Sheet>
   );
 }

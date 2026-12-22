@@ -10,6 +10,7 @@ import { useTable } from '@/store/game';
 import { rankLabel } from '@/ui/Card';
 import { DEFAULT_DECK, DeckProvider, deckOf } from '@/game/decks';
 import { GOLD, theirFlame } from '@/game/flames';
+import { TIPS, tipFor } from '@/game/coach';
 import { NumbersProvider, numbersFor } from '@/game/numbers';
 import { tableOf } from '@/game/tables';
 import { Fire, TableLight } from '@/ui/Fire';
@@ -43,7 +44,7 @@ function slotUnder(p: Point, targets: number[]): number | null {
 
 export function Table({ onLeave }: { onLeave: () => void }) {
   const t = useTable();
-  const { name, avatar, flame, sound, music, update } = useProfile();
+  const { name, avatar, flame, sound, music, tips, update } = useProfile();
   const [aimed, setAimed] = useState<number | null>(null);
   const [overSwap, setOverSwap] = useState(false);
   const [dragging, setDragging] = useState<{ card: Card; toward: number | null } | null>(null);
@@ -52,6 +53,23 @@ export function Table({ onLeave }: { onLeave: () => void }) {
   const { view } = t;
   const seconds = useCountdown(view?.over ? null : t.deadline);
   const shaker = useChoreography(view);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  useEffect(() => {
+    const look = () => setOffline(!navigator.onLine);
+    const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { setConfirming(false); useTable.getState().select(null); } };
+    addEventListener('online', look); addEventListener('offline', look); addEventListener('keydown', keys);
+    return () => { removeEventListener('online', look); removeEventListener('offline', look); removeEventListener('keydown', keys); };
+  }, []);
+  // A tip has done its job once the moment it describes has passed.
+  const tip = view && tipFor(view, view.hand.find((c) => c.id === t.selected) ?? null, tips);
+  const lastTip = useRef<{ tip: string; seq: number } | null>(null);
+  useEffect(() => {
+    const shown = lastTip.current, seq = view?.seq ?? 0;
+    if (shown && (shown.seq !== seq || (shown.tip === 'pick' && t.selected !== null))) {
+      lastTip.current = null;
+      if (!tips.includes(shown.tip)) update({ tips: [...tips, shown.tip] });
+    } else if (tip) lastTip.current = { tip, seq };
+  }, [tip, view?.seq, t.selected, tips, update, view]);
 
   if (!view) {
     return (
@@ -165,7 +183,7 @@ export function Table({ onLeave }: { onLeave: () => void }) {
 
         {dragging && dragging.toward !== null && <DragGuide at={at} slot={dragging.toward} />}
 
-        <Status view={view} opponent={t.opponent.name} error={t.error} hint={active && card && targets.length === 0 && !overSwap ? whyNot(view, card) : null} />
+        <Status view={view} opponent={t.opponent.name} error={t.error ?? (offline && t.mode !== 'ai' ? 'No connection. Trying to reconnect' : null)} tip={tip && !dragging && !confirming ? TIPS[tip] : null} hint={active && card && targets.length === 0 && !overSwap ? whyNot(view, card) : null} />
       </div>
 
       <Effects />
@@ -244,16 +262,16 @@ const Chevrons = () => (
 );
 
 /** Always read out. Only shown when the table itself doesn't make it obvious. */
-function Status({ view, opponent, error, hint }: { view: PlayerView; opponent: string; error: string | null; hint: string | null }) {
+function Status({ view, opponent, error, tip, hint }: { view: PlayerView; opponent: string; error: string | null; tip: string | null; hint: string | null }) {
   const mine = view.turn === view.you;
   const skipped = view.last?.skipped ? (mine ? 'They have no move. Go again.' : 'You have no move.') : null;
   const sudden = view.suddenDeath > 0 ? 'Sudden Death: first midpoint wins' : null;
-  const shown = error ?? hint ?? skipped ?? sudden;
+  const shown = error ?? hint ?? skipped ?? sudden ?? tip;
   const canSteal = mine && view.stealable !== null && view.hand.some((c) => c.rank === view.stealable! + 1);
   return (
     <>
       <p role="status" className="sr-only left-8 top-8">{mine ? 'Your turn' : `${opponent} is playing`}. {canSteal && `You can steal the Joker on ${rankLabel(view.stealable! + 1)}. `}{shown}</p>
-      {shown && <p className={`notice ${error ? 'text-crimson' : ''}`} aria-hidden>{shown}</p>}
+      {shown && <p className={`notice ${error ? 'text-crimson' : shown === tip ? 'coach' : ''}`} aria-hidden>{shown}</p>}
     </>
   );
 }
@@ -276,7 +294,8 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
 }
 
 function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
-  const { mode, playHouse, opponent } = useTable();
+  const { mode, playHouse, opponent, report } = useTable();
+  const [reported, setReported] = useState<string | null>(null);
   const { difficulty, coins } = useProfile();
   const me = view.you;
   const them = other(me);
@@ -310,6 +329,9 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
         <button className="btn-line flex-1" onClick={onLeave}>Leave table</button>
         {mode === 'ai' && <button className="btn-main flex-1" onClick={() => playHouse(difficulty)}>Play again</button>}
       </div>
+      {mode !== 'ai' && (reported ? <p role="status" className="mt-3 text-center text-sm text-muted">{reported}</p> : (
+        <button className="btn-quiet mx-auto mt-2 !flex text-sm" onClick={() => void report().then(() => setReported('Thanks. We\'ll look at this name.'), (e: Error) => setReported(e.message))}>Report this player's name</button>
+      ))}
     </Dialog>
   );
 }

@@ -62,6 +62,7 @@ async function run(name, [width, height]) {
   await page.waitForFunction(() => !document.querySelector('.invisible'), { timeout: 8000 });
   const open = await page.$$eval('[aria-label$="hand"]:not([aria-label="Your hand"]) [role=img]', (c) => c.map((e) => e.getAttribute('aria-label')));
   if (open.length !== 4 || !open.every((l) => /^Joker$| of /.test(l))) errors.push(`opponent hand is not open: ${open}`);
+  let resumed = false;
   let moves = 0, drags = 0, midShot = false, jokerShot = false, popShot = false, tradeTested = false, putDownTested = false;
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
@@ -73,6 +74,16 @@ async function run(name, [width, height]) {
     }));
     if (s.over) break;
     if (!/^Your turn|Go again/.test(s.status)) { await sleep(100); continue; }
+    if (moves === 1 && !resumed) {
+      // The app is closed mid-match. The match must still be there afterwards.
+      const table = () => page.evaluate(() => [...document.querySelectorAll('[data-slot], [aria-label="Your hand"] button')].map((e) => e.getAttribute('aria-label').replace(/\. (Play|Steal).*/, '')).join());
+      const before = await table();
+      await page.reload(); await page.waitForSelector('h1'); await shot('continue'); await overflow('continue');
+      await click('Continue your match'); await page.waitForSelector('[aria-label="Your hand"]'); await sleep(900);
+      if ((await table()) !== before) errors.push(`the match changed after a restart: ${before} / ${await table()}`);
+      resumed = true;
+      continue;
+    }
     if (!tradeTested) {
       // Trade the first card, then make sure its replacement is refused.
       const first = async () => (await page.$$('[aria-label="Your hand"] button'))[0].evaluate((b) => { if (b.getAttribute('aria-pressed') !== 'true') b.click(); });

@@ -65,6 +65,12 @@
   .field { @apply min-h-11 w-full border border-line bg-raised px-3 text-base text-ivory placeholder:text-muted; }
   .link { @apply inline-flex min-h-11 items-center px-1.5 font-medium text-ivory; text-shadow: 0 1px 4px #000; }
   .link:hover { @apply text-neon; }
+  .legal { line-height: 1.6; user-select: text; -webkit-user-select: text; }
+  .legal h1 { display: none; }
+  .legal h2 { margin: 1.6em 0 0.4em; font-size: 1.2rem; font-weight: 500; }
+  .legal ul { margin: 0.5em 0; padding-left: 1.2em; list-style: disc; }
+  .legal a { color: var(--color-neon); text-decoration: underline; }
+  .legal p { margin-bottom: 0.7em; }
   .balance { @apply flex items-center border border-line bg-black/50 py-1.5 pr-3 pl-1 text-lg tabular-nums; }
 
   .neon { position: relative; min-height: 44px; padding: 0 34px; font-weight: 600; white-space: nowrap; color: #eef6fa; }
@@ -103,19 +109,37 @@
   .choice button[aria-checked='true'] { @apply text-ivory; border-color: #35bdf5; text-shadow: 0 0 10px #35bdf5; }
   @media (orientation: portrait) and (max-width: 640px) {
     .bets { grid-template-columns: minmax(0, 330px); gap: 24px; }
-    .coin { display: inline-block; width: 1.6em; height: 1.6em; margin: -0.3em 0.35em; vertical-align: middle; filter: brightness(1.15); }
-  .bet-art { height: clamp(48px, 11dvh, 120px); }
+    .bet-art { height: clamp(48px, 11dvh, 120px); }
     .bets { margin-top: 14px; gap: 20px; }
     .bet { padding-block: 10px; gap: 5px; }
   }
 
+  /* Tablets and large screens are held further away, so text grows. */
+  @media (min-width: 760px) and (min-height: 1000px) {
+    html { font-size: 20px; }
+    .corner { font-size: 18px; }
+    .bets { grid-template-columns: repeat(2, minmax(0, 380px)); }
+    .portrait-name { font-size: 16px; max-width: 220px; }
+    .trade-card { font-size: 16px; }
+    .notice { font-size: 20px; }
+    .deck-option { font-size: 18px; }
+  }
+
+  /* Short phones: everything still fits on one screen. */
+  @media (orientation: portrait) and (max-width: 640px) and (max-height: 800px) {
+    .bet-art { height: 7dvh; }
+    .bets { margin-top: 10px; gap: 14px; }
+    .bet { padding-block: 6px; gap: 2px; }
+    .title { font-size: 34px; }
+    .title-left { font-size: 32px; }
+    nav .link { min-height: 40px; }
+  }
   @media (orientation: landscape) { .room-art { --open-w: max(calc(var(--u) * 66), 36px); --hand-w: max(calc(var(--u) * 108), 52px); } }
   @media (orientation: landscape) and (max-height: 520px) {
     .title { font-size: 34px; }
     .bets { margin-top: 8px; }
     .bet { padding-block: 6px; gap: 2px; }
-    .coin { display: inline-block; width: 1.6em; height: 1.6em; margin: -0.3em 0.35em; vertical-align: middle; filter: brightness(1.15); }
-  .bet-art { height: 52px; }
+    .bet-art { height: 52px; }
     .versus { font-size: 24px; }
     .choice { margin-bottom: 0; }
   }
@@ -243,6 +267,8 @@
   .trade-all { font-size: max(calc(var(--u) * 17), 12px); font-weight: 500; }
   .deck-spot { position: absolute; right: calc(100% - var(--trade-w) * 0.5); top: -6%; width: var(--open-w); aspect-ratio: 5 / 7; }
   .notice { position: absolute; z-index: 12; left: 50%; top: calc(var(--track-y) + var(--cell) * var(--star-h) * 0.5 - 12px); translate: -50% 0; width: max-content; max-width: 94vw; padding: 5px 14px; border-radius: 99px; background: rgb(4 8 14 / 0.88); text-align: center; font-weight: 600; }
+
+  .notice.coach { border: 1px solid #35bdf5; box-shadow: 0 0 14px rgb(30 160 255 / 0.5); pointer-events: none; }
 
   /* Illustrated decks are taller cards. */
   /* Illustrated cards always keep their own proportions, so nothing is cropped or stretched. */
