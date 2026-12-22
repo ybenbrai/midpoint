@@ -1,0 +1,18 @@
+import type { ReactNode } from 'react';
+
+/** Shared frame for every screen that isn't the table. */
+export function Sheet({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  return (
+    <main className="backdrop screen overflow-y-auto">
+      <div className="mx-auto max-w-lg pb-8">
+        <header className="mb-6 flex items-center gap-1">
+          <button className="btn-quiet -ml-3" onClick={onBack} aria-label="Back">
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2"><path d="M13 3 6 10l7 7" /></svg>
+          </button>
+          <h1 className="title title-left">{title}</h1>
+        </header>
+        {children}
+      </div>
+    </main>
+  );
+}

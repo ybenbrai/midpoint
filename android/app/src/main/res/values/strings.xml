@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Midpoint</string>
+    <string name="title_activity_main">Midpoint</string>
+    <string name="package_name">com.midpoint.cards</string>
+    <string name="custom_url_scheme">com.midpoint.cards</string>
+</resources>

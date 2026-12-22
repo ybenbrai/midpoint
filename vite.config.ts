@@ -1,0 +1,19 @@
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@engine': path('./supabase/functions/_shared/engine/index.ts'),
+      '@': path('./src'),
+    },
+  },
+  // Array.with / toSpliced are used in the engine, so target browsers that have them.
+  build: { target: ['chrome110', 'safari16', 'firefox115'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000, hookTimeout: 60_000 },
+});

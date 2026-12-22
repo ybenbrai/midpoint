@@ -1,0 +1,168 @@
+import { useState, type ReactNode } from 'react';
+import type { Card } from '@engine';
+import { AVATARS, DECKS, DeckProvider, avatarSrc, deckOf } from '@/game/decks';
+import { COLUMNS, PALETTES, isLocked } from '@/game/flames';
+import { MATCH_TABLE, NUMBERS, markerFire, NumbersProvider, numbersFor } from '@/game/numbers';
+import { TABLES } from '@/game/tables';
+import { PIECES } from '@/lib/pieces';
+import { CARD_BACKS, MATCH_DECK, statsOf, useProfile } from '@/store/profile';
+import { CardBack, CardFace } from '@/ui/Card';
+import { Fire } from '@/ui/Fire';
+import { Star } from '@/ui/Track';
+import { Sheet } from '@/ui/Sheet';
+
+const SAMPLE: Card[] = [{ id: 1, rank: 7, suit: 0 }, { id: 2, rank: 12, suit: 3 }, { id: 3, rank: 0, suit: 0 }];
+
+export function Settings({ onBack }: { onBack: () => void }) {
+  const { name, avatar, deck, tabletop, numbers, flame, cardBack, sound, music, piece, musicVolume, fire, history, update } = useProfile();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const stats = statsOf(history);
+  const saveName = () => {
+    if (draft?.trim()) update({ name: draft.trim().slice(0, 20) });
+    setDraft(null);
+  };
+  return (
+    <Sheet title="Settings" onBack={onBack}>
+      <div className="flex items-end gap-4">
+        <button className="avatar h-24 w-24 shrink-0" aria-expanded={picking} aria-label="Change avatar" onClick={() => setPicking(!picking)}>
+          <img src={avatarSrc(avatar)} alt="" draggable={false} />
+          <span className="avatar-edit">{picking ? 'Close' : 'Change'}</span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <label htmlFor="name" className="mb-2 block text-muted">Display name</label>
+          <input
+            id="name" className="field" maxLength={20} value={draft ?? name}
+            onChange={(e) => setDraft(e.target.value)} onBlur={saveName}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+        </div>
+      </div>
+      {picking && (
+        <div role="radiogroup" aria-label="Avatar" className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-8">
+          {AVATARS.map((a) => (
+            <button key={a.id} role="radio" aria-checked={avatar === a.id} aria-label={a.name} className="avatar aspect-square" onClick={() => update({ avatar: a.id })}>
+              <img src={a.src} alt="" loading="lazy" draggable={false} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <Heading>Cards</Heading>
+      <p className="-mt-1 mb-3 text-muted">Used against the House and in rooms you create. When you join someone else's table, you play with their cards, table and numbers.</p>
+      <div role="radiogroup" aria-label="Cards" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {DECKS.map((d) => (
+          <button key={d.id} role="radio" aria-checked={deck === d.id} aria-label={d.name} className="deck-option" onClick={() => update({ deck: d.id })}>
+            <DeckProvider value={d.id}>
+              <span className="deck-fan">{SAMPLE.map((c) => <span key={c.id}><CardFace card={c} /></span>)}</span>
+            </DeckProvider>
+            <span className="font-medium">{d.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <Heading>Table</Heading>
+      <div role="radiogroup" aria-label="Table" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {TABLES.map((d) => (
+          <button key={d.id} role="radio" aria-checked={tabletop === d.id} aria-label={d.name} className="deck-option table-option" onClick={() => update({ tabletop: d.id })}>
+            <img src={d.small} alt="" loading="lazy" draggable={false} />
+            <span className="font-medium">{d.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <Heading>Numbers</Heading>
+      <div role="radiogroup" aria-label="Numbers" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[{ id: MATCH_TABLE, name: 'Match table' }, ...NUMBERS].map((n) => (
+          <button key={n.id} role="radio" aria-checked={numbers === n.id} aria-label={n.name} className="deck-option" onClick={() => update({ numbers: n.id })}>
+            <NumbersProvider value={numbersFor(n.id, tabletop)}>
+              <span className="number-row">{[1, 7, 13].map((rank) => <span key={rank} className="slot"><Star rank={rank} lit={false} /></span>)}</span>
+            </NumbersProvider>
+            <span className="font-medium">{n.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <Heading>Flames</Heading>
+      <p className="-mt-1 mb-3 text-muted">Burns around your cards, your picture and the open slots. Your opponent sees it around your picture.</p>
+      <div className="flame-preview" aria-hidden>
+        <DeckProvider value={deck}><div className="relative w-20 aspect-[5/7.8]"><Fire /><CardFace card={SAMPLE[1]!} /></div></DeckProvider>
+        <NumbersProvider value={numbersFor(numbers, tabletop)}><div className="slot"><Fire kind={markerFire(numbersFor(numbers, tabletop))} /><Star rank={7} lit /></div></NumbersProvider>
+      </div>
+      <FlamePalette flame={flame} onPick={(color) => update({ flame: color })} />
+
+      <Heading>Card back</Heading>
+      <div role="radiogroup" aria-label="Card back" className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+        {[{ id: MATCH_DECK, name: 'Match cards', goal: '', unlocked: () => true }, ...CARD_BACKS].map((b) => {
+          const open = b.unlocked(stats);
+          const chosen = cardBack === b.id;
+          return (
+            <button key={b.id} role="radio" disabled={!open} aria-checked={chosen} onClick={() => update({ cardBack: b.id })} className="flex flex-col text-left leading-tight">
+              <div className={`aspect-[5/7] w-full rounded-[6%] ${chosen ? 'ring-2 ring-glow ring-offset-4 ring-offset-felt' : ''} ${open ? '' : 'opacity-30'}`}>
+                <CardBack design={b.id} deck={deckOf(deck)} />
+              </div>
+              <div className="mt-3 font-medium">{b.name}</div>
+              <div className="text-sm text-muted">{chosen ? 'In use' : open ? '' : b.goal}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <Heading>Music</Heading>
+      <Switch label="Music" on={music} onChange={(v) => update({ music: v })} />
+      <label className="switch" style={{ opacity: music ? 1 : 0.45 }}>
+        <span>Volume</span>
+        <input
+          type="range" min={0} max={100} value={Math.round(musicVolume * 100)} disabled={!music} aria-label="Music volume" className="slider"
+          onChange={(e) => update({ musicVolume: Number(e.target.value) / 100 })}
+        />
+      </label>
+      <div role="radiogroup" aria-label="Music" className="mt-1 grid gap-3 sm:grid-cols-2">
+        {PIECES.map((p) => (
+          <button key={p.id} role="radio" aria-checked={piece === p.id} aria-label={p.name} className="deck-option piece-option" onClick={() => update({ piece: p.id, music: true })}>
+            <span className="font-medium">{p.name}</span><span className="text-sm text-muted">{p.mood}</span>
+          </button>
+        ))}
+      </div>
+
+      <Heading>Sound and effects</Heading>
+      <Switch label="Sound effects" on={sound} onChange={(v) => update({ sound: v })} />
+      <Switch label="Live fire" note="Turn off for a steady glow on slower devices" on={fire} onChange={(v) => update({ fire: v })} />
+    </Sheet>
+  );
+}
+
+function FlamePalette({ flame, onPick }: { flame: string; onPick: (color: string) => void }) {
+  const [open, setOpen] = useState(() => PALETTES.find((p) => p.swatches.some((s) => s.color === flame)) ?? PALETTES[0]!);
+  return (
+    <>
+      <div role="tablist" aria-label="Palettes" className="palette-tabs mb-3">
+        {PALETTES.map((p) => <button key={p.id} role="tab" aria-selected={p === open} onClick={() => setOpen(p)}>{p.name}</button>)}
+      </div>
+      <div role="radiogroup" aria-label="Flame colour" className="palette" style={{ gridTemplateColumns: `repeat(${COLUMNS}, 1fr)` }}>
+        {open.swatches.map((s) => {
+          const locked = isLocked(open, s);
+          return (
+            <button
+              key={s.name} role="radio" aria-checked={s.color === flame} aria-label={locked ? `${s.name}, premium` : s.name} disabled={locked}
+              className="swatch" style={{ background: s.color }} onClick={() => onPick(s.color)}
+            >
+              {locked && <svg viewBox="0 0 16 16" width="14" fill="#fff" aria-hidden><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7Zm2 0h4V5a2 2 0 0 0-4 0Z" /></svg>}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+const Heading = ({ children }: { children: ReactNode }) => <h2 className="mt-8 mb-3 text-xl font-medium">{children}</h2>;
+
+function Switch({ label, note, on, onChange }: { label: string; note?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button role="switch" aria-checked={on} className="switch" onClick={() => onChange(!on)}>
+      <span className="text-left">{label}{note && <span className="block text-sm text-muted">{note}</span>}</span>
+      <span className="switch-track" aria-hidden />
+    </button>
+  );
+}

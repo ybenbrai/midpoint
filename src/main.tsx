@@ -1,0 +1,11 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import './index.css';
+import { loadProfile } from './store/profile';
+
+void loadProfile();
+// "Dark" means light icons, for a dark app.
+if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: SystemBarsStyle.Dark });
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
