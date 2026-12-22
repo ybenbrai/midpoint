@@ -18,8 +18,12 @@ export interface Flame {
   light?: string;
 }
 
+/** How far flames reach from cards, slots and portraits. 1 is a big blaze. */
+const SIZE = 0.75;
+
 const FRAGMENT = `#version 300 es
 precision highp float;
+const float SIZE=${SIZE.toFixed(2)};
 uniform vec4 area;    // where this flame is on the sheet, in pixels
 uniform vec2 pad;     // canvas width and the space below the shape, in shape widths
 uniform vec2 rise;    // how far the hot air has moved so far
@@ -76,19 +80,19 @@ void main(){
   // Tall on top, licking up the sides, barely there underneath.
   float side=smoothstep(-b.y,b.y,p.y); top=pointed?smoothstep(-.1,1.,p.y/b.y):smoothstep(b.y-.12,b.y+.10,p.y);
   float surge=.16+1.5*pow(noise(vec2(p.x*4.6+seed*5.,time*1.9)),1.4)*(.5+1.*noise(vec2(p.x*1.3-seed,time*.9+9.)));
-  reach=(.050+.055*side+(pointed?.13:.50)*top*surge)*mix(.35,1.,min(power,1.))*max(power,1.)+length(wind)*.22;
+  reach=(.050+.055*side+(pointed?.13:.50)*top*surge)*mix(.35,1.,min(power,1.))*max(power,1.)*SIZE+length(wind)*.22;
   float tongues=fbm(vec2(p.x*5.2,p.y*2.3)+roll*1.5-rise*vec2(1.6,1.25)+seed*3.);
   float fall=max(d,0.)/reach;
   float heat=1.95*tongues+.12-1.05*fall;             // hottest at the fuel, torn apart by noise further out
   float flame=smoothstep(.30,.78,heat)*smoothstep(1.35,.75,fall);
   float rim=exp(-abs(d0)*42.)*(.55+.6*tongues);
-  float glow=.30*exp(-d0*7.5)*(.75+.35*roll.y);
+  float glow=.30*exp(-d0*7.5/SIZE)*(.75+.35*roll.y);
   body=clamp(flame*(.62+.38*smoothstep(1.,.2,fall))+rim+glow,0.,1.);
   float heatc=clamp(flame*(1.05-fall)*(.15+1.1*tongues)+rim*.8,0.,1.);
   vec3 c=mix(deep,mid,smoothstep(.05,.50,heatc+.25*flame)); c=mix(c,hot,smoothstep(.52,1.0,heatc));
   // Embers break off the top and drift up.
   for(int i=0;i<7;i++){ float f=float(i), r=.34+.22*hash(vec2(f,seed+1.)), l=fract(time*r+hash(vec2(f,seed))), n=floor(time*r+hash(vec2(f,seed)));
-    vec2 s=vec2((hash(vec2(f+n,seed+4.))-.5)*b.x*2.+sin(l*6.+f*2.)*.07,b.y*(pointed?.3:.9)+l*.72)+wind*l*.6;
+    vec2 s=vec2((hash(vec2(f+n,seed+4.))-.5)*b.x*2.+sin(l*6.+f*2.)*.07,b.y*(pointed?.3:.9)+l*.72*SIZE)+wind*l*.6;
     float e=(1.-l)*smoothstep(0.,.1,l)*(smoothstep(.022,.004,length(p-s))+.22*smoothstep(.075,.0,length(p-s))); body+=e; c=mix(c,hot,clamp(e*1.4,0.,1.)); }
   vec2 rimout=smoothstep(vec2(0.),vec2(.10,.06),uv)*smoothstep(vec2(1.),vec2(.90,.90),uv);
   body=clamp(body,0.,1.)*rimout.x*rimout.y*min(power*1.4,1.);
