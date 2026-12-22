@@ -28,6 +28,8 @@ interface TableState {
   selected: number | null;
   /** An online move is on its way to the server. */
   pending: boolean;
+  /** Coins riding on this match. They already left the balance. */
+  bet: number;
   error: string | null;
   /** A match that was cut short, for example because the phone closed the app. */
   unfinished: Unfinished | null;
@@ -44,9 +46,12 @@ interface TableState {
 }
 
 // The full local state stays out of the store so the UI can only render a view.
-interface HouseGame { state: GameState; difficulty: Difficulty }
+interface HouseGame { state: GameState; difficulty: Difficulty; bet: number }
 type Unfinished = { house: HouseGame } | { online: string };
 const SAVED = 'midpoint.table';
+const SAVED_BET = 'midpoint.bet';
+/** The bet already placed on an online match, so going back to it doesn't cost another one. */
+let placed: { matchId: string; bet: number } | null = null;
 
 let house: HouseGame | null = null;
 let matchId: string | null = null;
@@ -73,7 +78,7 @@ export const useTable = create<TableState>((set, get) => {
       id: crypto.randomUUID(), mode, opponent: opponent.name, won: view.winner === me,
       my_score: view.scores[me], their_score: view.scores[other(me)],
       midpoints: view.midpoints[me], played_at: new Date().toISOString(),
-    });
+    }, get().bet);
     if (mode === 'ranked') setTimeout(() => void useProfile.getState().refreshAccount(), 500);
   }
 
@@ -89,7 +94,7 @@ export const useTable = create<TableState>((set, get) => {
     preloadDeck(deck);
     preloadTable(tabletop);
     preloadNumbers(numbers, tabletop);
-    set({ mode: 'ai', deck, tabletop, numbers, opponent: { name: `The House (${game.difficulty})`, cardBack: 'house', avatar: HOUSE_AVATAR } });
+    set({ mode: 'ai', bet: game.bet, deck, tabletop, numbers, opponent: { name: `The House (${game.difficulty})`, cardBack: 'house', avatar: HOUSE_AVATAR } });
     saveHouse();
     receive(viewFor(game.state, 0));
     runHouse();
@@ -129,16 +134,23 @@ export const useTable = create<TableState>((set, get) => {
 
   return {
     mode: 'ai', view: null, opponent: { name: '', cardBack: 'house', avatar: HOUSE_AVATAR }, deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE,
-    deadline: null, selected: null, pending: false, error: null, unfinished: null,
+    deadline: null, selected: null, pending: false, error: null, unfinished: null, bet: 0,
 
-    playHouse: (difficulty) => sitWithHouse({ state: createGame(Math.random), difficulty }),
+    playHouse: (difficulty) => sitWithHouse({ state: createGame(Math.random), difficulty, bet: useProfile.getState().placeBet('house') }),
 
     playOnline: (id) => {
       reset();
       matchId = id;
       const watch = watchMatch(id, ({ view, mode, deck, tabletop, numbers, opponent, deadline }) => {
         if (matchId !== id) return;
-        if (!get().view) { preloadDeck(deck); preloadTable(tabletop); preloadNumbers(numbers, tabletop); }
+        if (!get().view) {
+          if (placed?.matchId !== id) {
+            placed = { matchId: id, bet: useProfile.getState().placeBet('player') };
+            void storage.setItem(SAVED_BET, JSON.stringify(placed));
+          }
+          set({ bet: placed.bet });
+          preloadDeck(deck); preloadTable(tabletop); preloadNumbers(numbers, tabletop);
+        }
         receive(view, { mode, deck, tabletop, numbers, opponent, deadline });
       });
       const clock = setInterval(() => {
@@ -199,6 +211,8 @@ export const useTable = create<TableState>((set, get) => {
     report: async () => { if (matchId) await reportOpponent(matchId); },
 
     leave: () => {
+      // Getting up before the first card is played costs nothing.
+      if (house && house.state.seq === 0 && !house.state.over) useProfile.getState().takeBack(house.bet);
       if (house) void storage.removeItem(SAVED);
       reset();
     },
@@ -215,8 +229,9 @@ function playSounds(view: PlayerView) {
 /** Offers the match against the House that was running when the app last closed. */
 export async function loadUnfinished() {
   try {
+    placed = JSON.parse((await storage.getItem(SAVED_BET)) ?? 'null');
     const saved = JSON.parse((await storage.getItem(SAVED)) ?? 'null') as HouseGame | null;
-    if (saved && !saved.state.over && !house) useTable.setState({ unfinished: { house: saved } });
+    if (saved && !saved.state.over && !house) useTable.setState({ unfinished: { house: { ...saved, bet: saved.bet ?? 0 } } });
   } catch {
     void storage.removeItem(SAVED);
   }

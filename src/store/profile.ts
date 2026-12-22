@@ -54,15 +54,24 @@ interface Saved {
   history: MatchRecord[];
   /** Play money. It can't be bought, sold or cashed out. */
   coins: number;
+  /** The bet last chosen against each kind of opponent. */
+  bets: Record<Rival, number>;
 }
 
 interface ProfileState extends Saved {
   loaded: boolean;
   account: Account | null;
+  /** The last loss emptied the balance, so it was topped up. */
+  rescued: boolean;
   /** They followed a reset link from an email and still have to choose a new password. */
   recovering: boolean;
-  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty'>>) => void;
-  record: (r: MatchRecord) => void;
+  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'bets' | 'tips' | 'difficulty'>>) => void;
+  /** Puts coins on the table when a match starts. Walking away from the match forfeits them. */
+  placeBet: (rival: Rival) => number;
+  takeBack: (bet: number) => void;
+  topUp: () => void;
+  /** Saves a finished match. The winner gets the bet back, doubled. */
+  record: (r: MatchRecord, bet: number) => void;
   /** Sends name, avatar and cards to the server, so the other player sees them. */
   publish: () => Promise<void>;
   refreshAccount: () => Promise<void>;
@@ -71,10 +80,15 @@ interface ProfileState extends Saved {
 
 const KEY = 'midpoint.profile';
 const HISTORY_LIMIT = 500;
-export const STAKE = { ai: 10_000, private: 15_000, ranked: 15_000 };
 const START_COINS = 100_000;
-/** Players who can't cover a bet are staked back up to this, so nobody gets locked out. */
+/** The bets on offer. A bigger balance opens up bigger bets. */
+export const BETS = [5_000, 10_000, 15_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000];
+/** Players who can't cover the smallest bet are staked back up to this, so nobody gets locked out. */
 export const TOP_UP = 50_000;
+const toppedUp = (coins: number) => (coins < BETS[0]! ? TOP_UP : coins);
+export type Rival = 'house' | 'player';
+/** The chosen bet, or the biggest one the balance still covers. Zero when it covers none. */
+export const affordable = (wanted: number, coins: number) => BETS.findLast((b) => b <= wanted && b <= coins) ?? 0;
 export const HARD_HOUSE = 'The House (hard)';
 
 export const statsOf = (history: MatchRecord[]) => ({
@@ -99,7 +113,7 @@ export const CARD_BACKS: { id: string; name: string; goal: string; unlocked: (s:
 
 const guest = (): Saved => ({
   name: `Guest ${Math.floor(1000 + Math.random() * 9000)}`,
-  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS,
+  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS, bets: { house: 10_000, player: 15_000 },
 });
 
 const report = (what: string) => ({ error }: { error: unknown }) => {
@@ -110,6 +124,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   ...guest(),
   loaded: false,
   account: null,
+  rescued: false,
   recovering: false,
 
   update: (patch) => {
@@ -129,10 +144,19 @@ export const useProfile = create<ProfileState>((set, get) => ({
       });
   },
 
-  record: (r) => {
+  placeBet: (rival) => {
+    const { bets, coins } = get();
+    const bet = affordable(bets[rival], coins);
+    set({ coins: coins - bet });
+    return bet;
+  },
+  takeBack: (bet) => set((s) => ({ coins: s.coins + bet })),
+  topUp: () => set((s) => ({ coins: toppedUp(s.coins) })),
+
+  record: (r, bet) => {
     set((s) => {
-      const coins = s.coins + (r.won ? STAKE[r.mode] : -STAKE[r.mode]);
-      return { history: [r, ...s.history].slice(0, HISTORY_LIMIT), coins: coins < STAKE.ranked ? TOP_UP : coins };
+      const coins = s.coins + (r.won ? bet * 2 : 0);
+      return { history: [r, ...s.history].slice(0, HISTORY_LIMIT), coins: toppedUp(coins), rescued: toppedUp(coins) !== coins };
     });
     if (supabase && get().account) void supabase.from('match_history').insert(r).then(report('this match'));
   },
@@ -189,12 +213,12 @@ export async function loadProfile() {
     console.warn('Saved profile was unreadable, starting a new one.');
   }
   useProfile.setState({ loaded: true });
-  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins }: ProfileState) => {
+  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, bets }: ProfileState) => {
     setSoundEnabled(sound);
     setMusic({ on: music, piece, volume: musicVolume });
     setFireEnabled(fire);
     setHapticsEnabled(vibration);
-    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins } satisfies Saved));
+    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, bets } satisfies Saved));
   };
   save(useProfile.getState());
   useProfile.subscribe(save);

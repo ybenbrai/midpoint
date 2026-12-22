@@ -55,7 +55,7 @@ Replace `SITE` with your website.
 
 Answer **yes** to simulated gambling, because players bet play money. Choosing the frequent option on Apple's form leads to an adult rating, and some countries restrict such games. Everything else is no: no violence, no purchases, no chat, no location, no web browsing. Users can see each other's names, so answer yes to user interaction on Google's form.
 
-Replacing betting with, for example, entry points or trophies would avoid the gambling questions altogether.
+If a form asks about AI-generated content, answer yes: some of the art was made with AI.
 
 ## Privacy forms
 

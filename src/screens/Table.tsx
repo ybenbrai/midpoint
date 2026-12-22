@@ -5,7 +5,7 @@ import {
   type Card, type PlayerView,
 } from '@engine';
 import { choreograph, clearStage, useStage } from '@/game/stage';
-import { STAKE, TOP_UP, useProfile } from '@/store/profile';
+import { TOP_UP, useProfile } from '@/store/profile';
 import { useTable } from '@/store/game';
 import { rankLabel } from '@/ui/Card';
 import { DEFAULT_DECK, DeckProvider, deckOf } from '@/game/decks';
@@ -294,9 +294,9 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
 }
 
 function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
-  const { mode, playHouse, opponent, report } = useTable();
+  const { mode, playHouse, opponent, report, bet } = useTable();
   const [reported, setReported] = useState<string | null>(null);
-  const { difficulty, coins } = useProfile();
+  const { difficulty, rescued } = useProfile();
   const me = view.you;
   const them = other(me);
   const won = view.winner === me;
@@ -310,9 +310,9 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   return (
     <Dialog label="Match result" delay={view.last ? 2.3 : 0}>
       <h2 className="title !text-5xl">{won ? 'YOU WIN' : 'YOU LOSE'}</h2>
-      <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{STAKE[mode].toLocaleString()}</p>
+      <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{bet.toLocaleString()}</p>
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
-      {!won && coins === TOP_UP && <p className="mt-1 text-center text-muted">You ran low, so the House staked you back to {TOP_UP.toLocaleString()}.</p>}
+      {rescued && <p className="mt-1 text-center text-muted">You ran low, so the House staked you back to {TOP_UP.toLocaleString()}.</p>}
       <table className="mt-5 w-full text-left tabular-nums">
         <thead className="text-sm text-muted"><tr><th /><th className="text-right font-normal">Points</th><th className="text-right font-normal">Midpoints</th></tr></thead>
         <tbody className="text-lg">

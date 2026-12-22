@@ -104,6 +104,11 @@
   .versus > span { display: inline-block; transform: scaleX(0.74); letter-spacing: 0.04em; margin-inline: -12px; }
   .versus small { font-size: 0.6em; color: #cdb77a; }
   .bet-about { color: #d6c48f; text-align: center; }
+  .bet-size { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+  .bet-size > .neon { flex: 1; margin-inline: 16px; padding-inline: 8px; }
+  .bet-size > button:not(.neon) { width: 44px; height: 44px; flex: none; font-size: 28px; line-height: 1; color: #e6cb80; }
+  .bet-size > button:not(.neon):hover { color: var(--color-neon); }
+  .bet-size > button:disabled { opacity: 0.3; }
   .choice { display: flex; justify-content: center; gap: 4px; margin-bottom: 4px; }
   .choice button { @apply min-h-11 px-2.5 text-muted; border-bottom: 2px solid transparent; }
   .choice button[aria-checked='true'] { @apply text-ivory; border-color: #35bdf5; text-shadow: 0 0 10px #35bdf5; }
