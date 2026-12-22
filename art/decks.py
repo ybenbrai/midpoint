@@ -1,26 +1,24 @@
 """Cuts the supplied deck sheets into cards and avatars.
 
-Usage: python3 art/decks.py <folder with the sheets>   (needs Pillow)
+Usage: python3 art/decks.py   (needs Pillow, and the sheets in art/originals/decks)
 Each sheet is 2720x1530: A-7 on the first row, 8-K and the Joker on the second.
 """
-import sys
 from pathlib import Path
 from PIL import Image
 
-A, B = 'Gemini_Generated_Image_6e6a726036b8547f', 'Gemini_Generated_Image_23c4de611a8d3fbe'
-# id: file, then rough left edge, card width, distance between cards, and top/bottom of each row
+# id: rough left edge, card width, distance between cards, and top/bottom of each row
 SHEETS = {
-    'gilded': (f'{A} (4)', 106, 326, 363.8, (239, 727), (801, 1310)),
-    'wildwood': (f'{A} (3)', 86, 333, 369.4, (215, 741), (793, 1336)),
-    'pharaoh': (f'{A} (2)', 164, 311, 346.7, (280, 747), (783, 1251)),
-    'frost': (f'{A} (1)', 82, 333, 370.4, (231, 732), (798, 1314)),
-    'clockwork': (A, 105, 328, 363.8, (253, 743), (788, 1285)),
-    'cathedral': (f'{B} (4)', 105, 326, 364, (186, 737), (793, 1378)),
-    'jade': (f'{B} (3)', 73, 338, 372.5, (213, 741), (791, 1344)),
-    'celestial': (f'{B} (2)', 133, 321, 355.6, (225, 748), (784, 1320)),
-    'neon': (f'{B} (1)', 106, 323, 364, (229, 737), (793, 1310)),
-    'ember': (B, 52, 341, 379.3, (227, 734), (798, 1316)),
-    'luminary': ('Gemini_Generated_Image_7b142cb9964acdd0', 131, 325, 355.6, (217, 746), (783, 1344)),
+    'gilded': (106, 326, 363.8, (239, 727), (801, 1310)),
+    'wildwood': (86, 333, 369.4, (215, 741), (793, 1336)),
+    'pharaoh': (164, 311, 346.7, (280, 747), (783, 1251)),
+    'frost': (82, 333, 370.4, (231, 732), (798, 1314)),
+    'clockwork': (105, 328, 363.8, (253, 743), (788, 1285)),
+    'cathedral': (105, 326, 364, (186, 737), (793, 1378)),
+    'jade': (73, 338, 372.5, (213, 741), (791, 1344)),
+    'celestial': (133, 321, 355.6, (225, 748), (784, 1320)),
+    'neon': (106, 323, 364, (229, 737), (793, 1310)),
+    'ember': (52, 341, 379.3, (227, 734), (798, 1316)),
+    'luminary': (131, 325, 355.6, (217, 746), (783, 1344)),
 }
 SIZE = (320, 499)  # 5:7.8, close to the average of the sheets
 # Square around each face, as centre x, centre y and side, in card widths / heights / widths
@@ -30,6 +28,7 @@ FACE = {
     'frost-0': (.5, .43, .72), 'celestial': (.5, .30, .58), 'celestial-0': (.52, .32, .6),
     'neon': (.5, .27, .6), 'neon-0': (.5, .44, .8),
 }
+SOURCE = Path(__file__).parent / 'originals' / 'decks'
 OUT = Path(__file__).parent.parent / 'public' / 'decks'
 
 
@@ -43,9 +42,9 @@ def edge(im, guess, lo, hi, vertical):
     return g - 9 + max(range(18), key=lambda i: steps[i] - abs(i - 9) * .15) + 1
 
 
-def main(folder):
-    for deck, (file, left, width, pitch, *rows) in SHEETS.items():
-        im = Image.open(Path(folder) / f'{file}.jpeg').convert('RGB')
+def main():
+    for deck, (left, width, pitch, *rows) in SHEETS.items():
+        im = Image.open(SOURCE / f'{deck}.jpeg').convert('RGB')
         out = OUT / deck
         out.mkdir(parents=True, exist_ok=True)
         for i in range(14):
@@ -65,4 +64,4 @@ def main(folder):
                 card.crop(box).resize((192, 192), Image.LANCZOS).save(out / f'face-{rank}.webp', quality=82, method=6)
 
 
-main(sys.argv[1])
+main()

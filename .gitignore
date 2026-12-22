@@ -9,3 +9,5 @@ android/keystore.properties
 supabase/.temp
 supabase/.branches
 test-shots
+# Full-size source pictures, too large for git. Keep a backup.
+art/originals

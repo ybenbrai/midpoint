@@ -1,15 +1,13 @@
 """Cuts the supplied number sheets into one picture per slot.
 
-Usage: python3 art/slots.py <folder with the sheets>   (needs Pillow)
+Usage: python3 art/slots.py   (needs Pillow, and the sheets in art/originals/numbers)
 """
-import sys
 from pathlib import Path
 from PIL import Image
 
-SHEETS = {  # id: which copy of the download
-    'ivory': '', 'petal': ' (1)', 'visor': ' (2)', 'thorn': ' (3)', 'cogwork': ' (4)', 'sapphire': ' (5)',
-    'vortex': ' (6)', 'starlight': ' (7)', 'console': ' (8)', 'crystal': ' (9)',
-}
+SHEETS = ['ivory', 'petal', 'visor', 'thorn', 'cogwork', 'sapphire',
+          'vortex', 'starlight', 'console', 'crystal']
+SOURCE = Path(__file__).parent / 'originals' / 'numbers'
 OUT = Path(__file__).parent.parent / 'public' / 'numbers'
 PAD = 3
 
@@ -21,9 +19,9 @@ def pieces(alpha):
     return list(zip(edges[::2], edges[1::2]))
 
 
-def main(folder):
-    for name, copy in SHEETS.items():
-        im = Image.open(Path(folder) / f'Gemini_Generated_Image_8e3543ba65946915{copy}.png')
+def main():
+    for name in SHEETS:
+        im = Image.open(SOURCE / f'{name}.png')
         alpha = im.getchannel('A')
         found = pieces(alpha)
         assert len(found) == 13, (name, found)
@@ -36,4 +34,4 @@ def main(folder):
         print(name, half * 2, bottom - top + PAD * 2)
 
 
-main(sys.argv[1])
+main()
