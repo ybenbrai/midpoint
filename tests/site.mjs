@@ -30,7 +30,7 @@ try {
     players.push(p);
     p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
     p.on('response', (r) => { if (r.status() >= 400) errors.push(`${name}: ${r.status()} ${r.url().split('?')[0]}`); });
-    await p.setViewport({ width: 390, height: 844 });
+    await p.setViewport({ width: 844, height: 390 });
     await p.goto(site);
     await p.waitForSelector('h1');
   }
@@ -68,7 +68,7 @@ try {
   ok(`${moves} moves arrived on both sides`);
   await Promise.all(players.map((p, i) => p.screenshot({ path: `${shots}/site-table-${i}.png` })));
   const c = await a.browserContext().newPage();
-  await c.setViewport({ width: 390, height: 844 });
+  await c.setViewport({ width: 844, height: 390 });
   await c.goto(site); await press(c, 'Ranks'); await c.waitForSelector('.rank-bar'); await sleep(1500);
   await c.screenshot({ path: `${shots}/site-ranks.png` });
   await c.goto(`${site}/admin`); await sleep(2500); await c.screenshot({ path: `${shots}/site-admin.png` });

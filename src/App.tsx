@@ -13,9 +13,11 @@ import { Rules } from '@/screens/Rules';
 import { Settings } from '@/screens/Settings';
 import { Table } from '@/screens/Table';
 import { Tournament } from '@/screens/Tournament';
+import { Turn } from '@/ui/Turn';
 import { tableOf } from '@/game/tables';
 import { useTable } from '@/store/game';
 import { useLang } from '@/lib/i18n';
+import { hideBars } from '@/lib/screen';
 import { countVisit } from '@/lib/visits';
 import { keepInTouch, useProfile } from '@/store/profile';
 
@@ -33,6 +35,7 @@ export function App() {
   const [tour, setTour] = useState<string | null>(null);
   useEffect(keepInTouch, []);
   useEffect(countVisit, []);
+  useEffect(hideBars, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -69,6 +72,7 @@ export function App() {
       {screen === 'tournament' && <Tournament id={tour} onEnter={setTour} onBack={home} onMatch={online} />}
       {(screen === 'privacy' || screen === 'terms') && <Legal key={screen} page={screen} onBack={() => setScreen('settings')} />}
       {screen === 'rules' && <Rules onBack={home} />}
+      <Turn />
     </MotionConfig>
   );
 }

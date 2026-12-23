@@ -2,6 +2,7 @@
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
+import { SIZES, clashes } from './fit.mjs';
 import { startStub } from './stub.mjs';
 
 const shots = process.env.SHOTS ?? 'test-shots';
@@ -18,7 +19,6 @@ const browser = await puppeteer.launch({
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
-const SIZES = { small: [320, 568], phone: [390, 844], sideways: [844, 390], desktop: [1366, 800] };
 const NAMES = { fr: 'Français', ar: 'العربية', es: 'Español', de: 'Deutsch', pt: 'Português' };
 
 async function open(size, accept) {
@@ -54,8 +54,8 @@ async function language(id) {
     const where = `${id} ${size}`;
     const look = async (name) => {
       await sleep(250);
-      if (['phone', 'sideways', 'small'].includes(size)) await page.screenshot({ path: `${shots}/${id}-${size}-${name}.png` });
-      const bad = await spills(page);
+      if (['phone', 'narrow', 'small'].includes(size)) await page.screenshot({ path: `${shots}/${id}-${size}-${name}.png` });
+      const bad = [...await spills(page), ...await clashes(page)];
       if (bad.length) problems.push(`${where} ${name}: ${bad.join(' | ')}`);
     };
     const [lang, dir] = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir]);
@@ -75,6 +75,7 @@ async function language(id) {
     await page.evaluate((t) => [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith(t)).click(), words.BET);
     await page.waitForSelector('[data-track]', { timeout: 15000 }); await sleep(1500);
     await look('table');
+    await page.click(`[aria-label="${words.Menu}"]`); await sleep(100); await look('menu');
     await page.evaluate((t) => [...document.querySelectorAll('.corner button')].find((b) => b.textContent === t).click(), words.LEAVE); await sleep(400);
     await look('leave');
     await page.browserContext().close();

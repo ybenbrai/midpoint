@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
+import { SIZES, clashes } from './fit.mjs';
 
 const port = Number(process.env.PORT ?? 4179);
 const shots = process.env.SHOTS ?? 'test-shots';
@@ -17,9 +18,8 @@ const browser = await puppeteer.launch({
   headless: true,
   args: [...(process.env.NO_GPU ? ['--disable-gpu'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
 });
-const all = { phone: [390, 844], small: [320, 568], sideways: [844, 390], desktop: [1366, 800] };
 // SIZES=phone,desktop runs only those.
-const sizes = Object.fromEntries(Object.entries(all).filter(([n]) => !process.env.SIZES || process.env.SIZES.split(',').includes(n)));
+const sizes = Object.fromEntries(Object.entries(SIZES).filter(([n]) => !process.env.SIZES || process.env.SIZES.split(',').includes(n)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run(name, [width, height]) {
@@ -28,7 +28,10 @@ async function run(name, [width, height]) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.setViewport({ width, height });
+  const touch = name === 'phone' || name === 'small';
+  await page.setViewport({ width, height, isMobile: touch, hasTouch: touch });
+  const cdp = await page.createCDPSession();
+  const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   await page.goto(`http://localhost:${port}`);
   const shot = (s) => page.screenshot({ path: `${shots}/${name}-${s.replaceAll(' ', '-')}.png` });
   const button = (text) => page.evaluateHandle((t) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t)) ?? null, text);
@@ -43,15 +46,25 @@ async function run(name, [width, height]) {
     let wide = await look();
     if (wide.length) { await sleep(600); wide = await look(); }
     if (wide.length) errors.push(`off screen on ${where}: ${wide.join(' | ')}`);
+    const over = await clashes(page);
+    if (over.length) errors.push(`${where}: ${over.join(' | ')}`);
   };
   await page.waitForSelector('h1');
   await sleep(400);
+  if (name === 'small') {
+    // Held upright, the game asks to be turned, and it carries on once it is.
+    const asked = () => page.$eval('.turn', (e) => getComputedStyle(e).display !== 'none');
+    await page.setViewport({ width: height, height: width, isMobile: true, hasTouch: true }); await sleep(300); await shot('turn');
+    if (!(await asked())) errors.push('an upright phone is not asked to turn');
+    await page.setViewport({ width, height, isMobile: true, hasTouch: true }); await sleep(300);
+    if (await asked()) errors.push('a phone on its side is still asked to turn');
+  }
   await shot('home'); await overflow('home');
   for (const s of ['Rules', 'Guest', 'Settings', 'Rewards', 'Friends', 'Tournament', 'Ranks']) { await click(s); await sleep(250); await shot(s.toLowerCase()); await overflow(s); await page.click('[aria-label=Back]'); }
   // Each size plays with a different deck, table and numbers, and the choices survive a reload.
-  const deck = { phone: 'Cathedral', small: 'Frostbound', sideways: 'Pharaoh', desktop: 'Wildwood' }[name];
-  const table = { phone: 'Tidewater', small: 'Hive', sideways: 'Midnight', desktop: 'Lotus' }[name];
-  const numbers = { phone: 'Crystal', small: 'Console', sideways: 'Thorn', desktop: 'Petal' }[name];
+  const deck = { phone: 'Cathedral', small: 'Frostbound', narrow: 'Pharaoh', desktop: 'Wildwood' }[name];
+  const table = { phone: 'Tidewater', small: 'Hive', narrow: 'Midnight', desktop: 'Lotus' }[name];
+  const numbers = { phone: 'Crystal', small: 'Console', narrow: 'Thorn', desktop: 'Petal' }[name];
   await click('Settings');
   await page.click('[aria-label="Change avatar"]'); await sleep(300); await shot('avatars'); await overflow('avatars');
   for (const label of [`${deck} King`, deck, table, numbers]) await page.$eval(`[role=radio][aria-label="${label}"]`, (e) => e.click());
@@ -129,15 +142,20 @@ async function run(name, [width, height]) {
       if (moves % 2) {
         await sleep(700); // let the card settle before grabbing it
         const a = await handles[i].boundingBox(), b = await target.boundingBox();
-        await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+        const from = [a.x + a.width / 2, a.y + a.height / 2], to = [b.x + b.width / 2, b.y + b.height / 2];
+        // Under a finger the card floats higher, so the finger stays below the place it aims for.
+        if (touch) { to[1] += a.height * 0.6; await finger('touchStart', ...from); }
+        else { await page.mouse.move(...from); await page.mouse.down(); }
+        for (let k = 1; k <= 8; k++) {
+          const at = from.map((v, n) => v + ((to[n] - v) * k) / 8);
+          if (touch) { await finger('touchMove', ...at); await sleep(16); } else await page.mouse.move(...at);
+        }
         // The guide shows once the drag has registered, which can take a few frames on a busy machine.
         await page.waitForSelector('.guide', { timeout: 3000 }).catch(() => errors.push(`${s.cards[i]} never lifted`));
-        await page.mouse.move(b.x + b.width / 2 + 1, b.y + b.height / 2);
+        if (touch) await finger('touchMove', to[0] + 1, to[1]); else await page.mouse.move(to[0] + 1, to[1]);
         await page.waitForSelector('.ghost', { timeout: 2000 }).catch(() => errors.push(`no ghost preview for ${s.cards[i]}`));
         if (drags === 0) { await sleep(250); await shot('drag'); }
-        await page.mouse.up();
+        if (touch) await finger('touchEnd'); else await page.mouse.up();
         if (!s.status.includes('steal the Joker')) {
           await page.waitForFunction((n) => document.querySelectorAll('[data-slot] [data-card-id]').length !== n, { timeout: 4000 }, s.filled)
             .catch(() => errors.push(`drag of ${s.cards[i]} did not land`));

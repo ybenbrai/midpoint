@@ -5,6 +5,7 @@
   "description": "A tactical card game. Land exactly halfway between two cards to score seven.",
   "start_url": "/",
   "display": "fullscreen",
+  "orientation": "landscape",
   "display_override": [
     "fullscreen",
     "standalone"

@@ -45,6 +45,10 @@ function HeldCard({ card, active, selected, playable, locked, snapped, onTap, on
   // A drag ends with a click event, which must not also count as a tap.
   const dragged = useRef(false);
   const [dragging, setDragging] = useState(false);
+  // A finger hides what is under it, so a card dragged by touch floats above the finger, and that is also where it lands.
+  const [lift, setLift] = useState(0);
+  const above = useRef(0);
+  const at = ({ point }: PanInfo): Point => ({ x: point.x, y: point.y - above.current });
   const inFlight = useInFlight(card.id);
   const chosen = selected === card.id;
   const live = active && playable(card);
@@ -89,18 +93,21 @@ function HeldCard({ card, active, selected, playable, locked, snapped, onTap, on
       transition={{ type: 'spring', stiffness: 420, damping: 28 }}
       onPointerMove={lean}
       onPointerLeave={level}
-      onDragStart={(_, info) => { dragged.current = true; setDragging(true); onDragStart(card, info.point); }}
-      onDrag={(_, info) => { swing(info); onDragMove(card, info.point); }}
+      onPointerDown={(e) => { above.current = e.pointerType === 'mouse' ? 0 : e.currentTarget.offsetHeight * 0.6; }}
+      onDragStart={(_, info) => { dragged.current = true; setDragging(true); setLift(above.current); onDragStart(card, at(info)); }}
+      onDrag={(_, info) => { swing(info); onDragMove(card, at(info)); }}
       onDragEnd={(_, info) => {
         level();
         setDragging(false);
-        onDrop(card, info.point);
+        setLift(0);
+        onDrop(card, at(info));
         // Clear after that click, so keyboard and screen reader taps still work.
         setTimeout(() => { dragged.current = false; }, 50);
       }}
       onClick={() => { if (!dragged.current && active) onTap(card); }}
     >
-      {dragging && <div className="lifted-shadow" aria-hidden />}
+      <span className="held" style={{ translate: `0 ${-lift}px` }}>
+      {dragging && <span className="lifted-shadow" aria-hidden />}
       <Fire on={live && !inFlight} power={dragging || chosen ? 1.35 : 1} wind={wind} />
       <motion.div
         className={`relative h-full w-full ${chosen ? 'held-chosen' : ''}`}
@@ -113,6 +120,7 @@ function HeldCard({ card, active, selected, playable, locked, snapped, onTap, on
           </span>
         )}
       </motion.div>
+      </span>
     </motion.button>
   );
 }

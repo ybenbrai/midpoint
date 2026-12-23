@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
+import { SIZES, clashes } from './fit.mjs';
 import { startStub } from './stub.mjs';
 
 const outDir = process.env.OUT ?? 'node_modules/.online-test';
@@ -24,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
 async function player() {
   const page = await (await browser.createBrowserContext()).newPage();
-  await page.setViewport({ width: 390, height: 844 });
+  await page.setViewport({ width: 844, height: 390 });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('http://localhost:4180');
   await page.waitForSelector('h1');
@@ -47,12 +48,13 @@ try {
   const sql = (q, ...v) => db.query(q, v);
   /** Every size a screen has to fit, with a picture of each. */
   const fits = async (p, name) => {
-    for (const [size, width, height] of [['phone', 390, 844], ['small', 320, 568], ['sideways', 844, 390], ['desktop', 1366, 800]]) {
+    for (const [size, [width, height]] of Object.entries(SIZES)) {
       await p.setViewport({ width, height }); await sleep(250); await shot(p, `${name}-${size}`);
       const wide = await p.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest('[aria-hidden]') && !e.matches('img[alt=""], main > div') && (r.right > innerWidth + 2 || r.left < -2); }).slice(0, 3).map((e) => `${e.tagName} ${e.textContent.slice(0, 30)}`));
+      wide.push(...await clashes(p));
       if (wide.length) errors.push(`${name} does not fit ${size}: ${wide.join(' | ')}`);
     }
-    await p.setViewport({ width: 390, height: 844 });
+    await p.setViewport({ width: 844, height: 390 });
   };
 
   // The first daily reward makes a guest account.
@@ -149,7 +151,7 @@ try {
   await a.screenshot({ path: `${shots}/online-table.png` });
   await a.click('[aria-label=Emotes]'); await sleep(100); await shot(a, 'emotes'); await click(a, 'Good luck');
   await b.waitForFunction(() => document.querySelector('.area-them .said')?.textContent === 'Good luck', { timeout: 8000 }).catch(() => errors.push('the emote never arrived')); await shot(b, 'emote');
-  const leave = async (p) => { await click(p, 'LEAVE'); await sleep(100); await p.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => x.textContent === 'Leave').click()); };
+  const leave = async (p) => { await p.click('[aria-label=Menu]'); await sleep(100); await click(p, 'LEAVE'); await sleep(100); await p.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => x.textContent === 'Leave').click()); };
   const outcome = (p, words) => p.waitForFunction((w) => document.querySelector('[role=dialog]')?.textContent.includes(w), { timeout: 12000 }, words);
   await leave(b);
   await outcome(a, 'YOU WIN'); await outcome(b, 'YOU LOSE');

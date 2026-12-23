@@ -8,7 +8,7 @@ const server = await preview({ preview: { port: 4195 }, logLevel: 'error' });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Sizes the stores ask for: CSS size, then how many real pixels per CSS pixel.
-const DEVICES = { 'iphone-6.9': [440, 956, 3], 'ipad-13': [1032, 1376, 2], 'android-phone': [412, 732, 2.625], 'android-tablet': [800, 1280, 2] };
+const DEVICES = { 'iphone-6.9': [956, 440, 3], 'ipad-13': [1376, 1032, 2], 'android-phone': [732, 412, 2.625], 'android-tablet': [1280, 800, 2] };
 const LOOKS = [
   { deck: 'classic', tabletop: 'crimson', numbers: 'match', avatar: 'helm', flame: '#35d6f5' },
   { deck: 'ember', tabletop: 'dragonbone', numbers: 'match', avatar: 'helm', flame: '#ff7a2a' },

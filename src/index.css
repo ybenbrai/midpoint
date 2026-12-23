@@ -23,6 +23,8 @@
     @apply bg-felt font-sans text-ivory;
     overflow: hidden;
     overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
     -webkit-user-select: none;
@@ -41,7 +43,13 @@
     --st: var(--safe-area-inset-top, env(safe-area-inset-top)); --sr: var(--safe-area-inset-right, env(safe-area-inset-right));
     --sb: var(--safe-area-inset-bottom, env(safe-area-inset-bottom)); --sl: var(--safe-area-inset-left, env(safe-area-inset-left));
   }
-  .room { background: #04060b; }
+  .room { background: #04060b; touch-action: none; overflow: clip !important; }
+  .room [role='dialog'] { touch-action: pan-y; }
+  /* Phones and tablets are played sideways. The apps are locked that way, but a browser can only be asked. */
+  .turn { position: fixed; inset: 0; z-index: 100; display: none; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: linear-gradient(rgb(5 6 12 / 0.9), rgb(5 6 12 / 0.96)), var(--table, none) 62% 40% / auto 190% #05060c; }
+  @media (orientation: portrait) and (pointer: coarse) { .turn { display: grid; } }
+  .turn-phone { width: 130px; height: 130px; margin: 14px 0; color: #ecd58c; animation: turn 2.8s ease-in-out infinite; }
+  @keyframes turn { 0%, 18% { rotate: 0deg; } 48%, 82% { rotate: -90deg; } 100% { rotate: 0deg; } }
   .backdrop { background: linear-gradient(rgb(5 6 12 / 0.86), rgb(5 6 12 / 0.8)), var(--table, none) 62% 40% / auto 190% #05060c; }
   .screen { height: 100dvh; padding: calc(var(--st) + 14px) calc(var(--sr) + 18px) calc(var(--sb) + 14px) calc(var(--sl) + 18px); }
 
@@ -233,6 +241,17 @@
     .bet-art { height: 52px; }
     .versus { font-size: 24px; }
     .choice { margin-bottom: 0; }
+    /* Menus keep their title and the way back at the side, so all the height goes to the content. */
+    .sheet { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 18px; max-width: 860px !important; }
+    .sheet > header { position: sticky; top: 0; align-self: start; margin: 0; }
+    .sheet .title-left { font-size: 28px; }
+    .tiers { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+    .dialog-frame { padding: 14px 20px; }
+    .dialog-wide { max-width: 700px !important; }
+    .result { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: center; }
+    .result .title { font-size: 38px !important; }
+    .result td:first-child { white-space: nowrap; }
+    .rank-up .mask { height: 96px; } .rank-rays { top: -36px; width: 168px; height: 168px; }
   }
 
   /* ---- Cards ---- */
@@ -243,7 +262,7 @@
       linear-gradient(170deg, #f1f3f6, #d5dae2);
     box-shadow: inset 0 0 0 1px #b9b98a, 0 1px 0 #8d8f7c, 0 2px 0 #55574a, 0 5px 7px rgb(0 0 0 / 0.55), 0 12px 20px rgb(0 0 0 / 0.35);
   }
-  .card svg { display: block; }
+  :where(.card) svg { display: block; }
   .card-pip { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 5cqh; }
   .card-pip span { font-size: min(78cqw, 44cqh); line-height: 0.8; letter-spacing: -0.03em; }
   .card-pip svg { width: min(66cqw, 36cqh); }
@@ -270,17 +289,19 @@
 
   /* ---- Table ---- */
   .plate { position: absolute; left: 50%; top: var(--track-y); height: max(122dvh, 60vw); width: auto; max-width: none; translate: -50% var(--rail); pointer-events: none; }
-  .corner { position: absolute; z-index: 5; top: calc(var(--st) + 4px); right: calc(var(--sr) + 14px); display: flex; gap: 6px; font-size: 14px; }
+  .corner { position: absolute; z-index: 15; top: calc(var(--st) + 4px); right: calc(var(--sr) + 14px); display: flex; gap: 6px; font-size: 14px; }
   .area-them, .area-you, .area-open, .area-hand, .area-trade, .area-track { position: absolute; }
   .area-hand { z-index: 10; }
   .said { position: absolute; z-index: 13; left: 50%; bottom: calc(100% + 6px); translate: -50% 0; padding: 6px 14px; border-radius: 16px; background: #f3ead0; color: #17130a; font-weight: 600; white-space: nowrap; pointer-events: none; animation: said 3.2s both; }
   @keyframes said { 0% { opacity: 0; scale: 0.6; } 8%, 85% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
-  .emotes { position: absolute; z-index: 14; left: calc(var(--sl) + 12px); bottom: calc(var(--sb) + 10px); }
-  .emote-open { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--color-brass); background: rgb(4 8 14 / 0.86); color: #ecd58c; }
-  .emote-open:disabled { opacity: 0.4; }
-  .emote-list { position: absolute; left: 0; bottom: 52px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: max-content; padding: 8px; border: 1px solid var(--color-line); background: rgb(7 9 15 / 0.96); }
-  .emote-list button { min-height: 44px; padding: 0 14px; border: 1px solid var(--color-line); background: var(--color-raised); }
-  .emote-list button:hover { border-color: #35bdf5; }
+  .pop { position: relative; }
+  .pop-open { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--color-brass); background: rgb(4 8 14 / 0.86); color: #ecd58c; }
+  .pop-open:not(:disabled):hover { border-color: #35bdf5; color: #fff; }
+  .pop-open:disabled { opacity: 0.4; }
+  .pop-list { position: absolute; right: 0; top: 50px; display: grid; gap: 6px; width: max-content; padding: 8px; border: 1px solid var(--color-line); background: rgb(7 9 15 / 0.96); }
+  .pop-smile { grid-template-columns: 1fr 1fr; }
+  .pop-list button { min-height: 44px; padding: 0 16px; border: 1px solid var(--color-line); background: var(--color-raised); font-size: 15px; font-weight: 500; }
+  .pop-list button:hover { border-color: #35bdf5; }
   .area-them, .area-you { z-index: 2; }
 
   .room { --track-y: 49.6%; --cell: min(calc(100vw * 0.93 / 13), calc(var(--u) * 96)); --star-h: 2.55; --slot-card: 5 / 6.4; }
@@ -315,6 +336,7 @@
   .open-hand { display: flex; justify-content: center; gap: calc(var(--open-w) * 0.5); perspective: 900px; }
   .open-card { width: var(--open-w); aspect-ratio: var(--open-card, 5 / 6.2); }
   .hand-card { width: var(--hand-w); aspect-ratio: var(--hand-card, 5 / 7); }
+  .held { position: absolute; inset: 0; transition: translate 0.14s ease-out; }
   .held-chosen { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 14px var(--flame)); }
   /* Room for the flames around a shape: 45% of its width each side, 80% above, 30% below. See PAD in fire.ts. */
   .fire { position: absolute; inset: 0; container-type: size; pointer-events: none; }
@@ -341,7 +363,6 @@
   .portrait-star { stroke-width: 3.4; }
   .portrait-box > img { position: relative; }
   .portrait-state { font-weight: 700; text-shadow: 0 0 3px #04080e, 0 0 6px #04080e, 0 1px 10px #04080e; }
-  .corner .link { padding: 2px 10px; border-radius: 99px; background: rgb(4 8 14 / 0.72); }
   .portrait-name { max-width: max(calc(var(--p) * 1.9), 124px); overflow: hidden; text-overflow: ellipsis; font-size: max(0.78em, 12px); color: #d5dde4; padding: 2px 8px; border-radius: 99px; background: rgb(4 8 14 / 0.72); }
 
   .area-trade { display: grid; justify-items: center; gap: calc(var(--u) * 14); }
@@ -381,12 +402,33 @@
   .area-open { left: 50%; top: 22%; translate: -50% 0; }
   .area-hand { left: 50%; bottom: calc(var(--sb) + 7.5%); translate: -50% 0; }
   .area-trade { right: calc(var(--sr) + 5.6vw); top: 68.5%; }
+  /* Phones. Height is what's missing, so the places take the full width, and the players sit in the corners with their names beside them. */
   @media (orientation: landscape) and (max-height: 520px) {
-    .area-them { left: calc(var(--sl) + 4.6vw); top: 5%; } .area-you { left: calc(var(--sl) + 4.6vw); top: 65%; }
-    .area-open { top: 12%; } .area-hand { bottom: calc(var(--sb) + 3%); }
-    .area-trade { right: calc(var(--sr) + 22px); top: auto; bottom: calc(var(--sb) + 4px); gap: 2px; }
-    .trade-card { aspect-ratio: 5 / 3.7; width: 104px; gap: 1px; }
-    .trade-all { padding-inline: 20px; }
+    .room {
+      --track-y: 41%; --star-h: 2.1; --slot-w: 0.9; --cell: min(calc((100vw - var(--sl) - var(--sr) - 16px) / 13), 16.5dvh);
+      --open-w: 13dvh; --hand-w: 19dvh; --trade-w: max(27dvh, 108px); --low: calc(var(--sb) * 0.5 + 8px);
+    }
+    .room.room-art { --slot-w: 0.94; --open-w: 13dvh; --hand-w: 19dvh; }
+    .plate { height: max(140dvh, 66vw); }
+    .plane { transform: rotateX(12deg); }
+    .corner { top: calc(var(--st) + 6px); right: calc(var(--sr) + 10px); }
+    .area-them { left: calc(var(--sl) + 16px); top: calc(var(--st) + 8px); }
+    .area-you { left: calc(var(--sl) + 16px); top: auto; bottom: calc(var(--low) + 2px); }
+    .area-open { top: calc(var(--st) + 6px); }
+    .open-hand { gap: calc(var(--open-w) * 0.2); }
+    .area-hand { bottom: calc(var(--low) + 3dvh); }
+    .area-trade { right: calc(var(--sr) + 14px); top: auto; bottom: var(--low); gap: 0; }
+    .trade-card { height: max(19dvh, 64px); aspect-ratio: auto; padding: 4px 8px; gap: 1px; font-size: 12px; line-height: 1.1; }
+    .trade-all { max-width: 23vw; min-height: 44px; padding-inline: 18px; white-space: normal; line-height: 1.1; font-size: 12px; }
+    .portrait { --p: 14dvh; grid-template-columns: var(--p) auto; column-gap: calc(var(--p) * 0.36); row-gap: 1px; align-content: center; justify-items: start; font-size: 12px; }
+    .portrait-box { grid-area: 1 / 1 / 4 / 2; align-self: center; }
+    .portrait > :not(.portrait-box) { grid-column: 2; }
+    .portrait-state { padding-left: 9px; }
+    .portrait-name { max-width: 14vw; } .portrait-house .portrait-name { max-width: 18vw; }
+    .portrait-points b { font-size: 19px; line-height: 1; vertical-align: -1px; }
+    .area-them .said { bottom: auto; top: calc(100% + 6px); }
+    /* Beside the hand and above the player's own portrait, where it covers neither places nor cards. */
+    .notice { left: calc(var(--sl) + 12px); top: auto; bottom: calc(var(--low) + 14dvh + 14px); translate: none; max-width: calc(50vw - var(--hand-w) * 2.15 - var(--sl) - 16px); padding: 5px 10px; border-radius: 10px; text-align: start; font-size: 13px; line-height: 1.2; }
   }
   /* Upright phones: same pieces, stacked. */
   @media (orientation: portrait) {

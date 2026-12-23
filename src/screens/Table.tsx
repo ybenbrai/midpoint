@@ -10,6 +10,7 @@ import { useProfile } from '@/store/profile';
 import { useTable } from '@/store/game';
 import { sfx } from '@/lib/audio';
 import { buzz } from '@/lib/haptics';
+import { canFill, toggleFull } from '@/lib/screen';
 import { rankLabel } from '@/ui/Card';
 import { DEFAULT_DECK, DeckProvider, deckOf } from '@/game/decks';
 import { GOLD, theirFlame } from '@/game/flames';
@@ -114,7 +115,9 @@ export function Table({ onLeave }: { onLeave: () => void }) {
     const swap = overSwapZone(p);
     const toward = swap ? null : nearestSlot(p, targets);
     setOverSwap(swap);
-    setAimed(swap ? null : slotUnder(p, targets));
+    const slot = swap ? null : slotUnder(p, targets);
+    if (slot !== null && slot !== aimed) buzz.snap();
+    setAimed(slot);
     setDragging((d) => (d && d.card.id === c.id && d.toward === toward ? d : { card: c, toward }));
   };
   const play = (c: Card, slot: number) => { clear(); t.act({ type: 'play', cardId: c.id, slot }); };
@@ -154,9 +157,17 @@ export function Table({ onLeave }: { onLeave: () => void }) {
         <TableLight table={table} />
 
         <div className="corner">
-          <button className="link" aria-pressed={music} onClick={() => update({ music: !music })}>{say('MUSIC {0}', music ? say('ON') : say('OFF'))}</button>
-          <button className="link" aria-pressed={sound} onClick={() => update({ sound: !sound })}>{say('SOUND {0}', sound ? say('ON') : say('OFF'))}</button>
-          <button className="link" onClick={() => (canLeaveFreely ? onLeave() : setConfirming(true))}>{say('LEAVE')}</button>
+          {canEmote && <Emotes onSend={t.sendEmote} />}
+          <Pop icon="menu" label={say('Menu')}>
+            {(close) => (
+              <>
+                <button aria-pressed={music} onClick={() => update({ music: !music })}>{say('MUSIC {0}', music ? say('ON') : say('OFF'))}</button>
+                <button aria-pressed={sound} onClick={() => update({ sound: !sound })}>{say('SOUND {0}', sound ? say('ON') : say('OFF'))}</button>
+                {canFill && <button onClick={() => { close(); void toggleFull().catch(() => {}); }}>{say('FULL SCREEN')}</button>}
+                <button onClick={() => { close(); if (canLeaveFreely) onLeave(); else setConfirming(true); }}>{say('LEAVE')}</button>
+              </>
+            )}
+          </Pop>
         </div>
 
         <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={view.scores[them]} playing={!view.over && view.turn === them} seconds={seconds} elo={t.mode === 'ranked' ? t.opponent.elo : undefined} /><Said emote={t.emote.theirs} /></section>
@@ -165,7 +176,6 @@ export function Table({ onLeave }: { onLeave: () => void }) {
           <div className="plane"><Track view={view} targets={targets} choosing={active && card !== null} ghost={dragging?.card ?? null} aimed={dragging ? aimed : (aimed ?? onlySlot)} onAim={setAimed} onSlot={(s) => card && play(card, s)} /></div>
         </section>
         <section className="area-you"><Portrait who="you" flame={flame} avatar={avatar} name={name} points={view.scores[me]} playing={myTurn} seconds={seconds} elo={t.mode === 'ranked' ? myElo : undefined} /><Said emote={t.emote.mine} /></section>
-        {canEmote && <Emotes onSend={t.sendEmote} />}
 
         <section className={`area-trade ${overSwap ? 'area-trade-over' : ''}`}>
           <div className="deck-spot" data-zone="deck" aria-hidden />
@@ -294,7 +304,7 @@ function Status({ view, opponent, error, tip, hint }: { view: PlayerView; oppone
   );
 }
 
-function Dialog({ label, delay = 0, children }: { label: string; delay?: number; children: React.ReactNode }) {
+function Dialog({ label, delay = 0, wide, children }: { label: string; delay?: number; /** Two columns on a phone. */ wide?: boolean; children: React.ReactNode }) {
   return (
     <motion.div
       className="absolute inset-0 z-50 grid place-items-center overflow-y-auto bg-black/70 p-4"
@@ -302,10 +312,10 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
     >
       <motion.div
         dir={useLang.getState().lang === 'ar' ? 'rtl' : 'ltr'} role="dialog" aria-modal aria-label={label}
-        className="w-full max-w-sm"
+        className={`w-full max-w-sm ${wide ? 'dialog-wide' : ''}`}
         initial={{ y: 30 }} animate={{ y: 0, transition: { delay } }}
       >
-        <Frame className="bg-felt/95 p-6">{children}</Frame>
+        <Frame className="bg-felt/95 p-6 dialog-frame">{children}</Frame>
       </motion.div>
     </motion.div>
   );
@@ -314,15 +324,26 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
 /** A reaction next to the player who sent it. It fades by itself. */
 const Said = ({ emote }: { emote: { id: number; key: number } | null }) => (emote ? <span key={emote.key} className="said" role="status">{say(EMOTES[emote.id]!)}</span> : null);
 
-function Emotes({ onSend }: { onSend: (id: number) => void }) {
+/** A round button in the corner that opens a small list. A tap anywhere else closes it. */
+function Pop({ icon, label, disabled, children }: { icon: 'menu' | 'smile'; label: string; disabled?: boolean; children: (close: () => void) => React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [resting, setResting] = useState(false);
-  const send = (id: number) => { onSend(id); setOpen(false); setResting(true); setTimeout(() => setResting(false), 2500); };
+  const close = () => setOpen(false);
   return (
-    <div className="emotes">
-      <button className="emote-open" aria-label={say('Emotes')} aria-expanded={open} disabled={resting} onClick={() => setOpen(!open)}><Icon name="smile" /></button>
-      {open && <div className="emote-list">{EMOTES.map((e, id) => <button key={e} onClick={() => send(id)}>{say(e)}</button>)}</div>}
+    <div className="pop">
+      {open && <div className="fixed inset-0" onPointerDown={close} />}
+      <button className="pop-open" aria-label={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}><Icon name={icon} /></button>
+      {open && <div className={`pop-list pop-${icon}`}>{children(close)}</div>}
     </div>
+  );
+}
+
+function Emotes({ onSend }: { onSend: (id: number) => void }) {
+  const [resting, setResting] = useState(false);
+  const send = (id: number) => { onSend(id); setResting(true); setTimeout(() => setResting(false), 2500); };
+  return (
+    <Pop icon="smile" label={say('Emotes')} disabled={resting}>
+      {(close) => EMOTES.map((e, id) => <button key={e} onClick={() => { close(); send(id); }}>{say(e)}</button>)}
+    </Pop>
   );
 }
 
@@ -376,12 +397,16 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   const befriend = () => { setAdded(true); tell(callMatch({ op: 'befriend', matchId: useTable.getState().matchId() ?? undefined }), say('Friend request sent to {0}.', opponent.name)); };
   const news = result?.levelUp ? opened(result.level) : [];
   return (
-    <Dialog label={say('Match result')} delay={view.last ? 2.3 : 0}>
+    <Dialog label={say('Match result')} delay={view.last ? 2.3 : 0} wide>
+      <div className="result">
+      <div>
       <h2 className="title !text-5xl">{won ? say('YOU WIN') : say('YOU LOSE')}</h2>
       {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString(locale())}</p>}
       {result?.elo !== undefined && result.rating !== undefined && <RankChange change={result.elo} rating={result.rating} delay={view.last ? 2.6 : 0.3} />}
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
       {rescued && <p className="mt-1 text-center text-muted">{say('You ran low, so the House staked you back to {0}.', coins.toLocaleString(locale()))}</p>}
+      </div>
+      <div>
       <table className="mt-4 w-full text-start tabular-nums">
         <thead className="text-sm text-muted"><tr><th /><th className="text-end font-normal">{say('Points')}</th><th className="text-end font-normal">{say('Midpoints')}</th></tr></thead>
         <tbody className="text-lg">
@@ -415,6 +440,8 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
           <button className="btn-quiet !text-sm" onClick={() => tell(report(), say('Thanks. We\'ll look at this name.'))}>{say('Report name')}</button>
         </div>
       )}
+      </div>
+      </div>
     </Dialog>
   );
 }

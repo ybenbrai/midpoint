@@ -417,4 +417,8 @@ export default {
   'RANK UP!': 'AUFSTIEG!',
   'No rating lost': 'Keine Wertung verloren',
   'You dropped to {0}': 'Du fällst auf {0}',
+  'Turn your phone': 'Dreh dein Handy',
+  'Midpoint is played sideways.': 'Midpoint wird im Querformat gespielt.',
+  'Play in full screen': 'Im Vollbild spielen',
+  'FULL SCREEN': 'VOLLBILD',
 } as Record<string, string>;

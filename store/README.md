@@ -14,6 +14,7 @@ Everything the store forms ask for. Screenshots and the Play Store banner are in
 - [ ] Check that you may use every picture commercially, and that no character resembles one from a film, game or brand. Look closely at the Neon deck's Jack.
 - [ ] Check that the name "Midpoint" is free in both stores and as a trademark.
 - [ ] Have someone who knows the law in your country read the privacy policy and terms.
+- [ ] Retake the screenshots in `images` (they are from before the game was sideways only).
 - [ ] Play a full match on a real iPhone and a real Android phone.
 
 ## Listing
