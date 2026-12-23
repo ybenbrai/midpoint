@@ -57,6 +57,12 @@ try {
     await p.setViewport({ width: 844, height: 390 });
   };
 
+  // Logging in is offered even if the login service never answers.
+  const stuck = await (await browser.createBrowserContext()).newPage();
+  await stuck.evaluateOnNewDocument(() => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { if (/auth-token/.test(k)) throw new Error('no storage'); return get.call(this, k); }; });
+  await stuck.goto('http://localhost:4180'); await stuck.waitForSelector('.top-account', { timeout: 5000 }).catch(() => errors.push('no way to log in when the login service is stuck'));
+  await stuck.close();
+
   // The first daily reward makes a guest account.
   for (const p of [a, b]) { await click(p, 'Rewards'); await click(p, 'Collect today'); await see(p, 'You got 500 coins'); }
   await fits(a, 'rewards');

@@ -188,7 +188,10 @@ export const useProfile = create<ProfileState>((set, get) => ({
 
     const profile = await supabase.from('profiles')
       .select('name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses').eq('id', user.id).single();
-    if (profile.error) return console.warn('Could not load your profile', profile.error);
+    if (profile.error) {
+      set({ noAccount: !!user.is_anonymous });
+      return console.warn('Could not load your profile', profile.error);
+    }
     const { name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses } = profile.data;
     // A new account has no look yet, so it takes over the one chosen on this device.
     const look = get();
@@ -226,7 +229,8 @@ export async function loadProfile() {
     console.warn('Saved profile was unreadable, starting a new one.');
   }
   await setLang(useProfile.getState().lang ?? deviceLang()).catch(() => {});
-  useProfile.setState({ loaded: true });
+  // A device that never logged in offers it at once, without waiting for the login service.
+  useProfile.setState((s) => ({ loaded: true, noAccount: s.owner === null }));
   const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes, lang }: ProfileState) => {
     setSoundEnabled(sound);
     setMusic({ on: music, piece, volume: musicVolume });
