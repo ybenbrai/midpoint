@@ -537,7 +537,7 @@ p.collected::before { content: none; }
 .level-medal { position: relative; display: grid; justify-items: center; }
 .level-rays { position: absolute; left: 50%; top: 80px; }
 .level-rays .rank-rays { width: 460px; height: 460px; left: -230px; top: -230px; }
-.level-number { position: relative; font: 900 150px/1.05 'Playfair Display Variable', serif; font-variant-numeric: lining-nums; background: linear-gradient(#fffbe6 15%, #f0d58a 50%, #a8842f 88%); background-clip: text; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #2a1d05) drop-shadow(0 0 22px rgb(255 190 60 / 0.7)); }
+.level-number { position: relative; font: 700 150px/1.05 'Philosopher', serif; background: linear-gradient(#fffbe6 15%, #f0d58a 50%, #a8842f 88%); background-clip: text; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 #2a1d05) drop-shadow(0 0 22px rgb(255 190 60 / 0.7)); }
 .level-gifts { position: relative; display: grid; justify-items: center; gap: 18px; }
 .level-gifts .btn-main { min-width: 180px; }
 .level-new { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; perspective: 800px; }
