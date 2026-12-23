@@ -15,7 +15,7 @@ const RIVALS: { id: 'room' | 'ranked'; name: string }[] = [{ id: 'room', name: '
 export function Home({ go, playHouse, practice, openRoom }: {
   go: (s: Screen) => void; playHouse: () => Promise<void>; practice: () => void; openRoom: (invite: Invite) => void;
 }) {
-  const { difficulty, update, coins, wallet } = useProfile();
+  const { difficulty, update, coins, wallet, noAccount } = useProfile();
   const [rival, setRival] = useState<'room' | 'ranked'>('room');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +35,7 @@ export function Home({ go, playHouse, practice, openRoom }: {
         <Me onClick={() => go('profile')} />
         <div className="top-logo"><Logo /></div>
         {supabase && <div className="balance" aria-label={t('Balance {0}', coins.toLocaleString(locale()))}><Coin />{coins < 1e7 ? coins.toLocaleString(locale()) : brief(coins)}</div>}
+        {supabase && noAccount && <button className="btn-main top-account" onClick={() => go('profile')}>{t('Log in')} / {t('Register')}</button>}
       </header>
 
       {invite && (

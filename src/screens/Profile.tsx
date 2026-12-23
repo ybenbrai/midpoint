@@ -7,8 +7,16 @@ import { LevelBar, RankCard } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
 export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings: () => void }) {
-  const { name, avatar, history, account, coins, recovering, deviceCoins, wallet } = useProfile();
+  const { name, avatar, history, account, coins, recovering, deviceCoins, wallet, noAccount } = useProfile();
   const stats = statsOf(history);
+  // Someone without an account came here to log in, so for them it goes first.
+  const accountPart = (
+    <>
+      <h2 className="mt-8 mb-3 text-xl font-medium">{t('Account')}</h2>
+      {!supabase ? <p className="text-muted">{t('This build has no server, so there are no accounts.')}</p>
+        : recovering ? <NewPassword /> : account ? <SignedIn email={account.email} /> : <><SignIn name={name} />{deviceCoins !== null && deviceCoins > coins && <p className="mt-3 text-glow">{t('Your {0} coins from before move into your account when you log in, up to 100,000.', deviceCoins.toLocaleString(locale()))}</p>}{wallet && <DeleteGuest />}</>}
+    </>
+  );
   return (
     <Sheet title={t('Profile')} onBack={onBack}>
       <div className="flex items-center gap-4">
@@ -19,6 +27,7 @@ export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings
         </div>
       </div>
 
+      {noAccount && accountPart}
       {supabase && <LevelBar className="mt-6" />}
       {account && <div className="mt-5"><RankCard elo={account.elo} /></div>}
       <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
@@ -32,9 +41,7 @@ export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings
           ))}
       </dl>
 
-      <h2 className="mt-8 mb-3 text-xl font-medium">{t('Account')}</h2>
-      {!supabase ? <p className="text-muted">{t('This build has no server, so there are no accounts.')}</p>
-        : recovering ? <NewPassword /> : account ? <SignedIn email={account.email} /> : <><SignIn name={name} />{deviceCoins !== null && deviceCoins > coins && <p className="mt-3 text-glow">{t('Your {0} coins from before move into your account when you log in, up to 100,000.', deviceCoins.toLocaleString(locale()))}</p>}{wallet && <DeleteGuest />}</>}
+      {!noAccount && accountPart}
 
       <h2 className="mt-8 mb-2 text-xl font-medium">{t('Recent matches')}</h2>
       {history.length === 0 ? <p className="text-muted">{t('Finished matches will show up here.')}</p> : (

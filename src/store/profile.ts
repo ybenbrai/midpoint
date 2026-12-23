@@ -69,6 +69,8 @@ interface Saved {
 interface ProfileState extends Saved {
   loaded: boolean;
   account: Account | null;
+  /** Known to have no account, not just still loading. */
+  noAccount: boolean;
   /** Null until the server has answered. Players get one the first time they play for coins. */
   wallet: Wallet | null;
   /** They followed a reset link from an email and still have to choose a new password. */
@@ -123,6 +125,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   ...guest(),
   loaded: false,
   account: null,
+  noAccount: false,
   wallet: null,
   recovering: false,
 
@@ -181,7 +184,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
 
   refreshAccount: async () => {
     const user = (await supabase?.auth.getSession())?.data.session?.user;
-    if (!supabase || !user) return set({ account: null, wallet: null });
+    if (!supabase || !user) return set({ account: null, noAccount: true, wallet: null });
 
     const profile = await supabase.from('profiles')
       .select('name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses').eq('id', user.id).single();
@@ -193,6 +196,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
     set({
       name, cardBack: card_back ?? look.cardBack, deck: deck ?? look.deck, tabletop: tabletop ?? look.tabletop,
       numbers: numbers ?? look.numbers, flame: flame ?? look.flame, avatar: avatar ?? look.avatar,
+      noAccount: !!user.is_anonymous,
       account: user.is_anonymous ? null : { id: user.id, email: user.email ?? '', elo, ranked_wins, ranked_losses },
       owner: user.id, ...(someoneElse ? { history: [], wallet: null } : {}),
     });
@@ -203,7 +207,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   signOut: async () => {
     await supabase?.auth.signOut();
     const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, lang } = get();
-    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, lang, account: null, wallet: null, recovering: false });
+    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, lang, account: null, noAccount: true, wallet: null, recovering: false });
   },
 }));
 

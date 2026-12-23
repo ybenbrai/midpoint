@@ -82,6 +82,7 @@
 
   /* ---- Menu ---- */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .top-account { min-height: 38px; }
   .me { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 210px; text-align: start; }
   .me > img, .face { width: 46px; height: 46px; object-fit: cover; border: 1px solid var(--color-brass); background: #000; }
   .me > span { flex: 1; }
@@ -164,7 +165,7 @@
   .frame { position: relative; border: 1px solid rgb(216 200 150 / 0.55); }
 
   @media (max-width: 760px) {
-    .top { flex-wrap: wrap; } .top-logo { display: none; }
+    .top { flex-wrap: wrap; } .top-logo { display: none; } .top-account { order: 2; width: 100%; }
     .dock { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; } .dock button { min-width: 0; font-size: 11px; }
   }
   @media (max-width: 760px) and (min-height: 700px) { .top-logo { display: block; order: 3; width: 100%; text-align: center; } }
