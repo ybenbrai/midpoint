@@ -209,12 +209,13 @@ try {
     await click(p, 'Create account'); await see(p, `Logged in as ${mail}`); await p.click('[aria-label=Back]');
   }));
   await sql('update profiles set elo = 1085 where id = $1', await id(a)); await a.reload(); await a.waitForSelector('h1'); await see(a, 'Wood 1');
-  await Promise.all([a, r].map(async (p) => {
+  for (const p of [a, r]) {
     await p.evaluate(() => [...document.querySelectorAll('[role=radio]')].find((x) => x.textContent === 'Ranked').click());
     await click(p, 'CHOOSE A TABLE'); await p.waitForSelector('[aria-label*="winner takes"]');
-    await p.click('[aria-label*="winner takes"]'); await see(p, 'Finding an opponent');
-    if (p === a) await fits(a, 'ranked-search');
-  }));
+    await p.click('[aria-label*="winner takes"]');
+    // The second player finds the first one at once.
+    if (p === a) { await see(a, 'Finding an opponent'); await fits(a, 'ranked-search'); }
+  }
   await Promise.all([a, r].map((p) => p.waitForSelector('[data-track]', { timeout: 15000 }))); await sleep(1500);
   if (!(await a.$('.portrait-rank')) || !(await r.$('[role=img][aria-label="Wood 1"]'))) errors.push('ranks are not shown at the table');
   await fits(a, 'ranked-table');
