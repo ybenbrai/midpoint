@@ -17,6 +17,7 @@ import { Turn } from '@/ui/Turn';
 import { tableOf } from '@/game/tables';
 import { useTable } from '@/store/game';
 import { useLang } from '@/lib/i18n';
+import { opened } from '@/lib/links';
 import { hideBars } from '@/lib/screen';
 import { countVisit } from '@/lib/visits';
 import { keepInTouch, useProfile } from '@/store/profile';
@@ -26,12 +27,12 @@ export type Screen = 'home' | 'table' | 'room' | 'ranked' | 'profile' | 'setting
 export interface Invite { friend?: { id: string; name: string }; code?: string }
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(opened.room ? 'room' : opened.friend ? 'friends' : 'home');
   const loaded = useProfile((s) => s.loaded);
   const lang = useLang((s) => s.lang);
   const { playHouse, playOnline, practice, leave } = useTable.getState();
   const home = () => { setInvite(null); setScreen('home'); };
-  const [invite, setInvite] = useState<Invite | null>(null);
+  const [invite, setInvite] = useState<Invite | null>(opened.room ? { code: opened.room } : null);
   const [tour, setTour] = useState<string | null>(null);
   useEffect(keepInTouch, []);
   useEffect(countVisit, []);

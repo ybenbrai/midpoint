@@ -3,6 +3,7 @@ import { locale, rich, t } from '@/lib/i18n';
 import { venueOf, type Venue } from '@engine';
 import type { Invite } from '@/App';
 import { callMatch, fetchMatch, supabase } from '@/lib/backend';
+import { canShare, shareLink } from '@/lib/links';
 import { useProfile } from '@/store/profile';
 import { Coin, brief } from '@/ui/Hud';
 import { RankCard } from '@/ui/Progress';
@@ -54,6 +55,7 @@ export function Room({ invite, onBack, onMatch }: { invite: Invite | null; onBac
   const [found, setFound] = useState<{ venue: Venue; host: string } | null>(null);
   const [code, setCode] = useState(invite?.code ?? '');
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   usePoll(room && (async () => ((await fetchMatch(room.id)) ? room.id : null)), 2000, onMatch, setError);
@@ -87,9 +89,8 @@ export function Room({ invite, onBack, onMatch }: { invite: Invite | null; onBac
           <p className="text-xl text-glow">{room.venue.name}</p>
           <Prize venue={room.venue} />
           <p role="status">{t('Waiting for them to join')}</p>
-          {'share' in navigator && (
-            <button className="btn-line mt-6" onClick={() => void navigator.share({ text: t('Join my Midpoint room: {0}', room.code) }).catch(() => {})}>{t('Share code')}</button>
-          )}
+          <button className="btn-main mt-6" onClick={() => void shareLink(t('Join my Midpoint room: {0}', room.code), { room: room.code }).then(setCopied)}>{canShare ? t('Share link') : t('Copy link')}</button>
+          {copied && <p role="status" className="mt-2 text-glow">{t('Link copied.')}</p>}
         </div>
       ) : found ? (
         <div className="text-center">

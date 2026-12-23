@@ -1,10 +1,16 @@
-// Takes the store screenshots and draws the Play Store banner into store/images. Usage: npm run build && node art/store.mjs
+// Takes the store screenshots and draws the Play Store banner into store/images. Usage: node art/store.mjs. Plays on the tests' own server, never on the real one.
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
-import { preview } from 'vite';
+import { build, preview } from 'vite';
+import { startStub } from '../tests/stub.mjs';
 
 mkdirSync('store/images', { recursive: true });
-const server = await preview({ preview: { port: 4195 }, logLevel: 'error' });
+process.env.VITE_SUPABASE_URL = 'http://localhost:4194';
+process.env.VITE_SUPABASE_ANON_KEY = 'test';
+const { db } = await startStub(4194);
+const outDir = 'node_modules/.store';
+await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } });
+await preview({ preview: { port: 4195 }, logLevel: 'error', build: { outDir } });
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Sizes the stores ask for: CSS size, then how many real pixels per CSS pixel.
@@ -21,14 +27,21 @@ async function shoot(device, [width, height, deviceScaleFactor]) {
   const save = (name) => page.screenshot({ path: `store/images/${device}-${name}.jpg`, type: 'jpeg', quality: 92 });
   const click = (text) => page.evaluate((t) => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith(t)); b?.click(); return !!b; }, text);
   await page.goto('http://localhost:4195'); await page.waitForSelector('h1');
+  // The first reward makes the guest account.
+  await click('Rewards'); await sleep(300); await click('Collect today'); await page.waitForFunction(() => document.body.textContent.includes('You got'), { timeout: 15_000 });
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('CapacitorStorage.midpoint.profile')));
+  await db.query(`update profiles set name = 'Ace', coins = 185000, xp = 15400 where id = $1`, [(await saved()).owner]);
   for (const [i, look] of LOOKS.entries()) {
+    await db.query('update profiles set deck = $2, tabletop = $3, numbers = $4, avatar = $5, flame = $6 where id = $1', [(await saved()).owner, look.deck, look.tabletop, look.numbers, look.avatar, look.flame]);
     await page.evaluate((look) => {
-      localStorage.clear();
-      localStorage.setItem('CapacitorStorage.midpoint.profile', JSON.stringify({ name: 'Ace', coins: 185000, history: [], tips: ['pick', 'place', 'joker', 'midpoint', 'steal', 'trade'], difficulty: 'medium', music: false, sound: false, ...look }));
+      const key = 'CapacitorStorage.midpoint.profile';
+      const all = { ...JSON.parse(localStorage.getItem(key)), name: 'Ace', history: [], tips: ['pick', 'place', 'joker', 'midpoint', 'steal', 'trade'], difficulty: 'medium', music: false, sound: false, ...look };
+      // The page saves its own settings when it closes, so this goes in last.
+      addEventListener('pagehide', () => localStorage.setItem(key, JSON.stringify(all)));
     }, look);
-    await page.reload(); await page.waitForSelector('h1'); await sleep(900);
+    await page.reload(); await page.waitForSelector('h1'); await sleep(1500);
     if (i === 0) await save('1-home');
-    await click('BET2,000');
+    await click('BET2,000'); await page.waitForSelector('[data-track]', { timeout: 15_000 }); await sleep(600);
     // Play until the table looks interesting, then hold a card so its slot lights up.
     for (let moves = 0, tries = 0; moves < 3 && tries < 120; tries++) {
       await sleep(250);
@@ -54,8 +67,7 @@ async function shoot(device, [width, height, deviceScaleFactor]) {
     await sleep(900);
     await save(`${i + 2}-table`);
   }
-  await page.evaluate(() => localStorage.removeItem('CapacitorStorage.midpoint.table'));
-  await page.reload(); await page.waitForSelector('h1'); await click('SETTINGS'); await sleep(500);
+  await page.reload(); await page.waitForSelector('h1'); await click('Settings'); await page.waitForSelector('#name');
   await page.evaluate(() => [...document.querySelectorAll('h2')].find((h) => h.textContent === 'Cards').scrollIntoView()); await sleep(1200);
   await save('5-designs');
   await page.close();

@@ -4,13 +4,14 @@ import { levelAt } from '@engine';
 import type { Invite } from '@/App';
 import { avatarSrc } from '@/game/decks';
 import { callMatch, supabase, type Friend } from '@/lib/backend';
+import { canShare, opened, shareLink } from '@/lib/links';
 import { useProfile } from '@/store/profile';
 import { Tier } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
 export function Friends({ onBack, onInvite }: { onBack: () => void; onInvite: (invite: Invite) => void }) {
   const wallet = useProfile((s) => s.wallet);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(opened.friend ?? '');
   const [busy, setBusy] = useState(true);
   const [removing, setRemoving] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -34,10 +35,9 @@ export function Friends({ onBack, onInvite }: { onBack: () => void; onInvite: (i
     return t('Request sent to {0}.', name);
   });
   const answer = (f: Friend, yes: boolean) => run(async () => { setRemoving(null); await callMatch({ op: 'answer', id: f.id, yes }); });
-  const share = () => {
-    const text = t('Add me on Midpoint. My friend code is {0}', wallet!.friendCode);
-    if ('share' in navigator) void navigator.share({ text }).catch(() => {});
-    else void (navigator as Navigator).clipboard.writeText(wallet!.friendCode).then(() => setNote({ text: t('Code copied.') }), () => {});
+  const share = async () => {
+    const { friendCode } = wallet!;
+    if (await shareLink(t('Add me on Midpoint. My friend code is {0}', friendCode), { friend: friendCode })) setNote({ text: t('Link copied.') });
   };
 
   if (!supabase) return <Sheet title={t('Friends')} onBack={onBack}><p className="text-muted">{t('Friends need an online build of the game.')}</p></Sheet>;
@@ -47,7 +47,7 @@ export function Friends({ onBack, onInvite }: { onBack: () => void; onInvite: (i
       {wallet && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex-1"><p className="text-muted">{t('Your friend code')}</p><p className="text-3xl font-medium tracking-wider text-glow select-text" data-code>{wallet.friendCode}</p></div>
-          <button className="btn-line" onClick={share}>{'share' in navigator ? t('Share code') : t('Copy code')}</button>
+          <button className="btn-line" onClick={() => void share()}>{canShare ? t('Share link') : t('Copy link')}</button>
         </div>
       )}
       <form className="mt-6 flex gap-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>

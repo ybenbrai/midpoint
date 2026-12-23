@@ -508,3 +508,9 @@
 }
 
 @keyframes spin { to { rotate: 360deg; } }
+
+/* A narrow phone held sideways has room for one row at the top, without the logo. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 760px) {
+  .top { flex-wrap: nowrap; }
+  .top-account { order: 0; width: auto; }
+}

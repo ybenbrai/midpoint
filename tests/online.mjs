@@ -101,7 +101,14 @@ try {
   const code = await (await a.waitForFunction(() => document.body.innerText.match(/\b\d{4}\b/)?.[0], { timeout: 8000 })).jsonValue();
   await shot(a, 'room');
   await see(b, 'Hosty invites you to The Hive', 18_000); await fits(b, 'banner');
-  await click(b, 'See room');
+  await click(b, 'See room'); await see(b, 'Hosty invites you to');
+  // The same room and the same friend, from links someone sent.
+  const c = await player();
+  await c.goto(`http://localhost:4180/?room=${code}`); await see(c, 'Hosty invites you to'); await shot(c, 'room-link');
+  if (c.url().includes('room=')) errors.push('the room stays in the address');
+  await c.goto(`http://localhost:4180/?friend=${friendCode}`); await c.waitForSelector('[aria-label="Friend code"]'); await sleep(500); await click(c, 'Add friend'); await see(c, 'Request sent to Hosty');
+  await c.goto('http://localhost:4180/?room=%3Cb%3E'); await c.waitForSelector('.bets', { timeout: 5000 }).catch(() => errors.push('a broken link should open the home screen'));
+  await c.close();
   await see(b, 'Hosty invites you to'); await shot(b, 'invite');
   await sleep(200); await click(b, 'Pay and play');
   await Promise.all([a, b].map((p) => p.waitForSelector('[data-track]', { timeout: 10000 })));
