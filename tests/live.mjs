@@ -50,6 +50,15 @@ try {
   check('daily reward pays', (await call(a.db, { op: 'daily' })).coins === 500);
   check('daily reward pays once', !!(await call(a.db, { op: 'daily' })).error);
 
+  // Visits and the admin page.
+  const visit = { p_id: randomUUID(), p_visible: false, p_platform: 'web', p_device: 'desktop', p_language: 'en', p_version: 'test' };
+  check('a visit is counted', !(await a.db.rpc('track_visit', visit)).error);
+  check("players can't read visits", !!(await a.db.from('visits').select('id')).error);
+  const { error: shut } = await a.db.functions.invoke('admin', { body: { op: 'players' } });
+  check('the admin page refuses players', /not an admin/.test((await shut?.context?.json?.())?.error ?? ''));
+  check('the admin page refuses strangers', !!(await connect().functions.invoke('admin', { body: { op: 'overview', days: 7 } })).error);
+  check("can't become admin", !!(await a.db.from('admins').insert({ user_id: a.id })).error);
+
   // The House, dealt by the server.
   const house = await call(a.db, { op: 'house', level: 'hard' });
   let v = house.views?.at(-1), slowest = 0, turns = 0;
