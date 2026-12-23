@@ -51,13 +51,27 @@ export function earnings(s: GameState, seat: Player, mode: Mode, level: Difficul
 }
 export const scoreLine = (s: GameState, seat: Player) => ({ mine: s.scores[seat], theirs: s.scores[other(seat)], midpoints: s.midpoints[seat] });
 
-// ---- Ranked seasons, one per calendar month. The database pays the same rewards, in roll_season().
-export const TIERS = [
-  { name: 'Diamond', from: 1400, reward: 50_000, color: '#8fe3ff' },
-  { name: 'Platinum', from: 1250, reward: 25_000, color: '#9ff0d0' },
-  { name: 'Gold', from: 1150, reward: 10_000, color: '#f2c14e' },
-  { name: 'Silver', from: 1050, reward: 5_000, color: '#cfd6de' },
-  { name: 'Bronze', from: 0, reward: 2_000, color: '#cd8a52' },
+// ---- Ranks and seasons. A season is one calendar month. The database has the same ladder and prizes, in rank_at() and rank_prize().
+export const RANKS = [
+  { id: 'wood', name: 'Wood', reward: 2_000, color: '#c39a6b' },
+  { id: 'bronze', name: 'Bronze', reward: 4_000, color: '#d98f58' },
+  { id: 'silver', name: 'Silver', reward: 7_000, color: '#cfd6de' },
+  { id: 'gold', name: 'Gold', reward: 12_000, color: '#f2c14e' },
+  { id: 'platinum', name: 'Platinum', reward: 20_000, color: '#8fd8d8' },
+  { id: 'diamond', name: 'Diamond', reward: 30_000, color: '#a9ccff' },
+  { id: 'master', name: 'Master', reward: 45_000, color: '#c79bff' },
+  { id: 'grandmaster', name: 'Grandmaster', reward: 65_000, color: '#ff8b72' },
+  { id: 'legend', name: 'Legend', reward: 100_000, color: '#b67bff' },
+  { id: 'nightmare', name: 'Nightmare', reward: 150_000, color: '#ff7a3c' },
 ] as const;
-export const tierOf = (elo: number) => TIERS.find((t) => elo >= t.from)!;
+/** Everyone starts here, and nobody drops below it. */
+export const START_RATING = 1000;
+/** Each rank has three steps: 3, 2, 1, and then the next rank. */
+export const STEP = 30;
+export type RankInfo = (typeof RANKS)[number];
+export function rankAt(rating: number): { rank: RankInfo; index: number; division: number; points: number; step: number; top: boolean } {
+  const past = Math.max(0, rating - START_RATING), last = RANKS.length * 3 - 1;
+  const step = Math.min(last, Math.floor(past / STEP)), index = Math.floor(step / 3);
+  return { rank: RANKS[index]!, index, division: 3 - (step % 3), points: past - step * STEP, step, top: step === last };
+}
 export const seasonOf = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);

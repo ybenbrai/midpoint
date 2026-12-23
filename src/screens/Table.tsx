@@ -2,19 +2,21 @@ import { AnimatePresence, motion, useAnimate, useMotionValue, useReducedMotion }
 import { locale, nameOf, t as say, useLang } from '@/lib/i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  JOKER, SWAP_COST, canSwapCard, other, targetsFor,
+  JOKER, SWAP_COST, canSwapCard, other, rankAt, targetsFor,
   type Card, type PlayerView,
 } from '@engine';
 import { choreograph, clearStage, useStage } from '@/game/stage';
 import { useProfile } from '@/store/profile';
 import { useTable } from '@/store/game';
+import { sfx } from '@/lib/audio';
+import { buzz } from '@/lib/haptics';
 import { rankLabel } from '@/ui/Card';
 import { DEFAULT_DECK, DeckProvider, deckOf } from '@/game/decks';
 import { GOLD, theirFlame } from '@/game/flames';
 import { EMOTES } from '@/game/emotes';
 import { opened } from '@/game/unlocks';
 import { callMatch } from '@/lib/backend';
-import { Icon, LevelBar } from '@/ui/Progress';
+import { Icon, LevelBar, Mask, RankCard, rankName } from '@/ui/Progress';
 import { TIPS, tipFor } from '@/game/coach';
 import { NumbersProvider, numbersFor } from '@/game/numbers';
 import { tableOf } from '@/game/tables';
@@ -56,6 +58,7 @@ export function Table({ onLeave }: { onLeave: () => void }) {
   const at = { x: useMotionValue(0), y: useMotionValue(0) };
   const [confirming, setConfirming] = useState(false);
   const { view } = t;
+  const myElo = useProfile((s) => s.account?.elo);
   const seconds = useCountdown(view?.over ? null : t.deadline);
   const shaker = useChoreography(view);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -156,12 +159,12 @@ export function Table({ onLeave }: { onLeave: () => void }) {
           <button className="link" onClick={() => (canLeaveFreely ? onLeave() : setConfirming(true))}>{say('LEAVE')}</button>
         </div>
 
-        <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={view.scores[them]} playing={!view.over && view.turn === them} seconds={seconds} /><Said emote={t.emote.theirs} /></section>
+        <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={view.scores[them]} playing={!view.over && view.turn === them} seconds={seconds} elo={t.mode === 'ranked' ? t.opponent.elo : undefined} /><Said emote={t.emote.theirs} /></section>
         <section className="area-open"><OpenHand cards={view.opponentHand} name={t.opponent.name} /></section>
         <section className="area-track">
           <div className="plane"><Track view={view} targets={targets} choosing={active && card !== null} ghost={dragging?.card ?? null} aimed={dragging ? aimed : (aimed ?? onlySlot)} onAim={setAimed} onSlot={(s) => card && play(card, s)} /></div>
         </section>
-        <section className="area-you"><Portrait who="you" flame={flame} avatar={avatar} name={name} points={view.scores[me]} playing={myTurn} seconds={seconds} /><Said emote={t.emote.mine} /></section>
+        <section className="area-you"><Portrait who="you" flame={flame} avatar={avatar} name={name} points={view.scores[me]} playing={myTurn} seconds={seconds} elo={t.mode === 'ranked' ? myElo : undefined} /><Said emote={t.emote.mine} /></section>
         {canEmote && <Emotes onSend={t.sendEmote} />}
 
         <section className={`area-trade ${overSwap ? 'area-trade-over' : ''}`}>
@@ -323,6 +326,30 @@ function Emotes({ onSend }: { onSend: (id: number) => void }) {
   );
 }
 
+/** What a ranked match did to your rank. Going up a step is worth a show. */
+function RankChange({ change, rating, delay }: { change: number; rating: number; delay: number }) {
+  const now = rankAt(rating), before = rankAt(rating - change);
+  const up = now.step > before.step, down = now.step < before.step;
+  useEffect(() => {
+    if (!up) return;
+    const timer = setTimeout(() => { sfx.midpoint(); buzz.big(); }, delay * 1000 + 500);
+    return () => clearTimeout(timer);
+  }, [up, delay]);
+  return (
+    <div className="my-3">
+      {up && (
+        <div className="rank-up" style={{ '--rank': now.rank.color } as React.CSSProperties}>
+          <motion.div className="rank-rays" aria-hidden initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: delay + 0.4, duration: 0.6 }} />
+          <motion.div initial={{ scale: 0, rotate: -25 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: delay + 0.4, type: 'spring', stiffness: 260, damping: 14 }}><Mask rank={now.rank} /></motion.div>
+          <p className="text-2xl font-semibold" style={{ color: now.rank.color }}>{say('RANK UP!')}</p>
+        </div>
+      )}
+      <RankCard elo={rating} />
+      <p className={`mt-1 text-center text-sm ${change > 0 ? 'text-neon' : change < 0 ? 'text-crimson' : 'text-muted'}`}>{change === 0 ? say('No rating lost') : say('Rating {0}{1}', change > 0 ? '+' : '−', Math.abs(change))}{down && `. ${say('You dropped to {0}', rankName(rating))}`}</p>
+    </div>
+  );
+}
+
 function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   const { mode, level, practice, playHouse, opponent, report, bet, result, rescued, rematch, askRematch, error } = useTable();
   const [note, setNote] = useState<string | null>(null);
@@ -352,7 +379,7 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
     <Dialog label={say('Match result')} delay={view.last ? 2.3 : 0}>
       <h2 className="title !text-5xl">{won ? say('YOU WIN') : say('YOU LOSE')}</h2>
       {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString(locale())}</p>}
-      {result?.elo !== undefined && <p className="text-center">{say('Rating {0}{1}', result.elo >= 0 ? '+' : '−', Math.abs(result.elo))}</p>}
+      {result?.elo !== undefined && result.rating !== undefined && <RankChange change={result.elo} rating={result.rating} delay={view.last ? 2.6 : 0.3} />}
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
       {rescued && <p className="mt-1 text-center text-muted">{say('You ran low, so the House staked you back to {0}.', coins.toLocaleString(locale()))}</p>}
       <table className="mt-4 w-full text-start tabular-nums">

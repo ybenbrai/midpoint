@@ -106,11 +106,27 @@
   .days .day-done { opacity: 0.45; }
   @media (max-width: 480px) { .days { grid-template-columns: repeat(4, 1fr); } }
   .online { position: absolute; right: -3px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #07090f; background: #3ddc84; }
-  .tier { font-weight: 600; }
+  .mask { display: inline-block; aspect-ratio: 265 / 372; object-fit: contain; }
+  .tier { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+  .tier .mask { height: 1.9em; margin-block: -0.4em; }
+  .me .tier { margin-inline-start: 8px; }
+  .rank-card { display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border: 1px solid color-mix(in srgb, var(--rank) 45%, transparent); border-radius: 6px; background: radial-gradient(circle at 60px 50%, color-mix(in srgb, var(--rank) 24%, transparent), transparent 170px) rgb(3 5 10 / 0.8); }
+  .rank-card .mask { height: 104px; }
+  .steps { display: flex; gap: 5px; margin: 5px 0 7px; }
+  .steps i { width: 11px; height: 11px; rotate: 45deg; margin: 2px; border: 1.5px solid var(--rank); opacity: 0.45; }
+  .steps i.on { background: var(--rank); opacity: 1; box-shadow: 0 0 8px var(--rank); }
   .tiers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-  .tiers li { display: grid; justify-items: center; padding: 8px 2px; border: 1px solid var(--color-line); background: rgb(13 19 28 / 0.85); }
+  .tiers li { display: grid; justify-items: center; padding: 6px 2px 8px; border: 1px solid var(--color-line); border-radius: 5px; background: rgb(3 5 10 / 0.8); }
+  .tiers .mask { height: 92px; }
+  .tiers .tier-mine { border-color: var(--rank); box-shadow: 0 0 16px color-mix(in srgb, var(--rank) 50%, transparent); }
+  .tiers .tier-ahead .mask { filter: brightness(0.55) saturate(0.7); }
   .tiers .coin { width: 1.2em; height: 1.2em; margin: -0.2em 0; margin-inline-end: 0.2em; }
-  @media (max-width: 480px) { .tiers { grid-template-columns: 1fr; } .tiers li { grid-template-columns: 1fr 1fr 1fr; padding: 6px 12px; justify-items: start; } .tiers li > :last-child { justify-self: end; } }
+  @media (max-width: 480px) { .tiers { grid-template-columns: repeat(2, 1fr); } }
+  .rank-up { position: relative; display: grid; justify-items: center; margin-bottom: 10px; }
+  .rank-up .mask { position: relative; height: 150px; filter: drop-shadow(0 0 16px var(--rank)); }
+  .rank-rays { position: absolute; top: -45px; width: 240px; height: 240px; border-radius: 50%; background: repeating-conic-gradient(color-mix(in srgb, var(--rank) 55%, transparent) 0 9deg, transparent 9deg 24deg); mask: radial-gradient(circle, #000 15%, transparent 68%); animation: spin 24s linear infinite; }
+  .portrait-rank { position: absolute; z-index: 1; right: -16%; bottom: -14%; }
+  .portrait-rank .mask { display: block; height: calc(var(--p) * 0.56); filter: drop-shadow(0 1px 4px #000); }
   .bracket { display: grid; gap: 14px; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .bracket section { display: flex; flex-direction: column; min-width: 0; }
   .bracket h2 { margin-bottom: 8px; color: #cdb77a; text-align: center; }
@@ -441,3 +457,5 @@
 
   .demo-held { position: absolute; top: 56%; width: 28%; aspect-ratio: 5 / 6.6; translate: -50% 0; rotate: -3deg; }
 }
+
+@keyframes spin { to { rotate: 360deg; } }

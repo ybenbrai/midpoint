@@ -1,7 +1,9 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import { locale, nameOf, t } from '@/lib/i18n';
 import { avatarSrc } from '@/game/decks';
+import { rankAt } from '@engine';
 import { Fire } from './Fire';
+import { Mask, rankName } from './Progress';
 
 /** Four-point spark used as an ornament at the ends and corners of frames. */
 export const Spark = ({ className }: { className?: string }) => (
@@ -46,8 +48,8 @@ export const Logo = () => (
 );
 
 /** A player's corner of the table: score, portrait and whose turn it is. */
-export function Portrait({ who, flame, avatar, name, points, playing, seconds }: {
-  who: 'you' | 'house'; flame: string; avatar: string; name: string; points: number; playing: boolean; seconds: number | null;
+export function Portrait({ who, flame, avatar, name, points, playing, seconds, elo }: {
+  who: 'you' | 'house'; flame: string; avatar: string; name: string; points: number; playing: boolean; seconds: number | null; /** Shows their rank. */ elo?: number;
 }) {
   return (
     <div style={{ '--flame': flame } as CSSProperties} className={`portrait portrait-${who} ${playing ? 'portrait-on' : ''}`}>
@@ -60,6 +62,7 @@ export function Portrait({ who, flame, avatar, name, points, playing, seconds }:
           <path d="M7 22V7H22M78 7H93V22M93 78V93H78M22 93H7V78" strokeWidth="1.6" />
           {playing && <path className="portrait-star" d="M-6 50Q14 44 14 14 44 14 50-10 56 14 86 14 86 44 106 50 86 56 86 86 56 86 50 110 44 86 14 86 14 56-6 50Z" />}
         </svg>
+        {elo !== undefined && <span className="portrait-rank" role="img" aria-label={rankName(elo)}><Mask rank={rankAt(elo).rank} /></span>}
         {['left', 'right'].map((side) => <Fire key={side} on={playing} kind="torch" color={flame} className={`flame-${side}`} />)}
       </div>
       <div className="portrait-state">{playing ? t('PLAYING') : t('WAITING')}{playing && seconds !== null && <span className="tabular-nums"> {seconds}</span>}</div>

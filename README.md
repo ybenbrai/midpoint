@@ -62,7 +62,7 @@ GitHub builds and tests the web, Android and iOS apps on every push. Each run ha
 ## How online matches stay fair
 
 The server holds the deck and both hands and applies every move itself. Both hands are open,
-but the deck order never leaves the server. ELO changes only inside the database transaction that ends a ranked match. Coins, levels,
+but the deck order never leaves the server. Ranks go from Wood 3 to Nightmare 1, 30 rating points per step (`progress.ts` and the `rank_*` SQL functions). The rating changes only inside the database transaction that ends a ranked match. Coins, levels,
 missions and match history are written the same way, including matches against the House.
 
 ## Admin panel

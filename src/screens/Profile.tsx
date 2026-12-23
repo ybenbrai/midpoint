@@ -3,7 +3,7 @@ import { locale, nameOf, t } from '@/lib/i18n';
 import { supabase } from '@/lib/backend';
 import { statsOf, useProfile } from '@/store/profile';
 import { DeleteGuest, NewPassword, SignIn, SignedIn } from './Account';
-import { LevelBar } from '@/ui/Progress';
+import { LevelBar, RankCard } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
 export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings: () => void }) {
@@ -20,6 +20,7 @@ export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings
       </div>
 
       {supabase && <LevelBar className="mt-6" />}
+      {account && <div className="mt-5"><RankCard elo={account.elo} /></div>}
       <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
         {([['Wins', stats.wins], ['Losses', stats.losses], ['Midpoints', stats.midpoints], ...(supabase ? [['Balance', coins.toLocaleString(locale())]] : []),
           ...(account ? [['Rating', account.elo], ['Ranked', `${account.ranked_wins}–${account.ranked_losses}`]] : [])] as [string, string | number][])

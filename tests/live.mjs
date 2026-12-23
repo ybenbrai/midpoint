@@ -138,7 +138,7 @@ try {
   check('ranked finds an opponent', !!ranked);
   await call(b.db, { op: 'resign', matchId: ranked });
   const [ea, eb] = [await profile(a), await profile(b)];
-  check('ratings change', ea.elo === 1016 && eb.elo === 984 && ea.ranked_wins === 1, `${ea.elo} ${eb.elo}`);
+  check('ratings change', ea.elo === 1016 && eb.elo === 1000 && ea.ranked_wins === 1, `${ea.elo} ${eb.elo}`);
 
   check('history is saved', (await a.db.from('match_history').select('id')).data?.length >= 3);
   const entry = { id: randomUUID(), mode: 'ranked', opponent: 'Test Ben', won: true, my_score: 9, their_score: 4, midpoints: 1, played_at: new Date().toISOString() };

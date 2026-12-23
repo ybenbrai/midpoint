@@ -199,9 +199,30 @@ try {
   // A guest who registers keeps everything.
   await a.click('.me'); await a.type('[type=email]', 'a@example.com'); await a.type('[aria-label=Password]', 'long-enough'); await click(a, 'Create account');
   await see(a, 'Logged in as a@example.com'); await see(a, '10,998,000'); await see(a, 'Joiner'); await fits(a, 'profile');
-  await a.click('[aria-label=Back]'); await click(a, 'Ranks'); await see(a, 'Nobody has finished'); await fits(a, 'ranks');
+  await a.click('[aria-label=Back]'); await click(a, 'Ranks'); await see(a, 'Every rank has three steps'); await fits(a, 'ranks');
   };
-  for (const r of await Promise.allSettled([house(), cup()])) if (r.status === 'rejected') errors.push(r.reason.stack);
+  // Two registered players in a ranked match: the winner goes from Wood 1 to Bronze 3, and Wood loses nothing.
+  const ranks = async () => {
+  const [a, r] = await Promise.all([player(), player()]);
+  await Promise.all([[a, 'w@example.com'], [r, 'r@example.com']].map(async ([p, mail]) => {
+    await p.click('.me'); await p.type('[type=email]', mail); await p.type('[aria-label=Password]', 'long-enough');
+    await click(p, 'Create account'); await see(p, `Logged in as ${mail}`); await p.click('[aria-label=Back]');
+  }));
+  await sql('update profiles set elo = 1085 where id = $1', await id(a)); await a.reload(); await a.waitForSelector('h1'); await see(a, 'Wood 1');
+  await Promise.all([a, r].map(async (p) => {
+    await p.evaluate(() => [...document.querySelectorAll('[role=radio]')].find((x) => x.textContent === 'Ranked').click());
+    await click(p, 'CHOOSE A TABLE'); await p.waitForSelector('[aria-label*="winner takes"]');
+    await p.click('[aria-label*="winner takes"]'); await see(p, 'Finding an opponent');
+    if (p === a) await fits(a, 'ranked-search');
+  }));
+  await Promise.all([a, r].map((p) => p.waitForSelector('[data-track]', { timeout: 15000 }))); await sleep(1500);
+  if (!(await a.$('.portrait-rank')) || !(await r.$('[role=img][aria-label="Wood 1"]'))) errors.push('ranks are not shown at the table');
+  await fits(a, 'ranked-table');
+  await leave(r); await outcome(r, 'YOU LOSE'); await see(r, 'No rating lost');
+  await outcome(a, 'YOU WIN'); await see(a, 'RANK UP!'); await see(a, 'Bronze 3'); await sleep(1800); await fits(a, 'rank-up');
+  await click(a, 'Leave table'); await click(a, 'Ranks'); await see(a, '23 more points for Bronze 2'); await fits(a, 'ranks-after');
+  };
+  for (const r of await Promise.allSettled([house(), cup(), ranks()])) if (r.status === 'rejected') errors.push(r.reason.stack);
   console.log(`online: room ${code}, ${moves} moves, ${turns} against the House`);
 } catch (e) {
   errors.push(e.stack);

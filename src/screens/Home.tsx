@@ -6,7 +6,7 @@ import { avatarSrc } from '@/game/decks';
 import { supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 import { Coin, Frame, Logo, NeonButton, Spark, brief } from '@/ui/Hud';
-import { Bar, Icon } from '@/ui/Progress';
+import { Tier, Bar, Icon } from '@/ui/Progress';
 import { rewardsWaiting, timeLeft } from './Rewards';
 
 const TIERS: { id: Difficulty; name: string }[] = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
@@ -86,14 +86,14 @@ export function Home({ go, playHouse, practice, openRoom }: {
 }
 
 function Me({ onClick }: { onClick: () => void }) {
-  const { name, avatar, xp } = useProfile();
+  const { name, avatar, xp, account } = useProfile();
   const level = levelAt(xp);
   return (
     <button className="me" onClick={onClick} aria-label={t('Profile: {0}, level {1}', name, level)}>
       <img src={avatarSrc(avatar)} alt="" draggable={false} />
       <span className="min-w-0">
         <span className="block truncate font-medium">{name}</span>
-        {supabase && <><span className="block text-xs text-muted">{t('Level {0}', level)}</span><Bar value={(xp - xpAt(level)) / (xpAt(level + 1) - xpAt(level))} /></>}
+        {supabase && <><span className="block text-xs text-muted">{t('Level {0}', level)}{account && <Tier elo={account.elo} />}</span><Bar value={(xp - xpAt(level)) / (xpAt(level + 1) - xpAt(level))} /></>}
       </span>
     </button>
   );

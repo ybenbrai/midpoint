@@ -1,4 +1,5 @@
-import { levelAt, tierOf, xpAt } from '@engine';
+import { RANKS, STEP, levelAt, rankAt, xpAt, type RankInfo } from '@engine';
+import type { CSSProperties } from 'react';
 import { t } from '@/lib/i18n';
 import { useProfile } from '@/store/profile';
 
@@ -16,7 +17,29 @@ export function LevelBar({ className = '' }: { className?: string }) {
 
 export const Bar = ({ value }: { value: number }) => <div className="bar" aria-hidden><span style={{ width: `${Math.min(1, value) * 100}%` }} /></div>;
 
-export const Tier = ({ elo }: { elo: number }) => { const tier = tierOf(elo); return <span className="tier" style={{ color: tier.color }}>{t(tier.name)}</span>; };
+export const Mask = ({ rank, className = '' }: { rank: RankInfo; className?: string }) => <img src={`/ranks/${rank.id}.webp`} alt="" draggable={false} className={`mask ${className}`} />;
+export const rankName = (elo: number) => { const { rank, division } = rankAt(elo); return `${t(rank.name)} ${division}`; };
+
+/** A small mask with the name of the rank. */
+export const Tier = ({ elo }: { elo: number }) => { const { rank } = rankAt(elo); return <span className="tier" style={{ color: rank.color }}><Mask rank={rank} />{rankName(elo)}</span>; };
+
+/** The mask, the rank, and how far the next step is. */
+export function RankCard({ elo }: { elo: number }) {
+  const { rank, index, division, points, top } = rankAt(elo);
+  return (
+    <div className="rank-card" style={{ '--rank': rank.color } as CSSProperties}>
+      <Mask rank={rank} />
+      <div className="min-w-0 flex-1">
+        <p className="text-2xl font-semibold" style={{ color: rank.color }}>{rankName(elo)}</p>
+        <Steps division={division} />
+        {!top && <Bar value={points / STEP} />}
+        <p className="mt-1 text-sm text-muted">{top ? t('The highest rank there is') : t('{0} more points for {1}', STEP - points, division > 1 ? `${t(rank.name)} ${division - 1}` : `${t(RANKS[index + 1]!.name)} 3`)}</p>
+      </div>
+    </div>
+  );
+}
+/** Three marks: one lit at step 3, all of them at step 1. */
+const Steps = ({ division }: { division: number }) => <div className="steps" aria-hidden>{[3, 2, 1].map((d) => <i key={d} className={d >= division ? 'on' : ''} />)}</div>;
 
 const ICONS = {
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10 2.500 12 7c2-4.500 5-4 5-2.500S15 7 12 7',

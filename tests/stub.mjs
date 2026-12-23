@@ -38,8 +38,9 @@ export async function startStub(port) {
         };
       };
       if (url.pathname === '/auth/v1/signup') {
-        const id = randomUUID();
-        await db.query('insert into auth.users values ($1, $2, null, true)', [id, JSON.stringify(JSON.parse(raw).data)]);
+        const id = randomUUID(), { email, data } = JSON.parse(raw);
+        if (email) emails[id] = email;
+        await db.query('insert into auth.users values ($1, $2, $3, $4)', [id, JSON.stringify(data), email ?? null, !email]);
         return send(200, session(id));
       }
       if (url.pathname === '/auth/v1/user' && req.method === 'PUT') { emails[userOf(req)] = JSON.parse(raw).email; return send(200, session(userOf(req)).user); }

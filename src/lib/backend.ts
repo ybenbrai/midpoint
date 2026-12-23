@@ -35,7 +35,7 @@ export interface Opponent {
 }
 
 /** What a finished match paid. */
-export interface Earned { xp: number; coins: number; level: number; levelUp: boolean; bonus: number; elo?: number }
+export interface Earned { xp: number; coins: number; level: number; levelUp: boolean; bonus: number; /** Rating gained or lost, and the new rating. */ elo?: number; rating?: number }
 
 export interface Friend { id: string; name: string; avatar: string; elo: number; xp: number; online: boolean; state: 'friend' | 'asked' | 'asks' }
 

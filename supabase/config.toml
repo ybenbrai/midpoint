@@ -1,8 +1,9 @@
 project_id = "midpoint"
 
 [auth]
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173", "com.midpoint.cards://auth"]
+# SITE_URL is the address of the web version. Set it when running `supabase config push`.
+site_url = "env(SITE_URL)"
+additional_redirect_urls = ["env(SITE_URL)", "http://localhost:5173", "com.midpoint.cards://auth"]
 enable_anonymous_sign_ins = true
 minimum_password_length = 8
 

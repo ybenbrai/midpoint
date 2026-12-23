@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { levelAt, tierOf } from '@engine';
+import { levelAt, rankAt } from '@engine';
 import { avatarSrc } from '@/game/decks';
 import { ago, ask, num, time, useData, when } from './api';
 import { COLORS, Chart } from './charts';
@@ -69,7 +69,7 @@ export function Player({ id, onBack }: { id: string; onBack: () => void }) {
   const facts: [string, string][] = [
     ['Time in the game', time(p.seconds)], ['Time in matches', time(p.matchSeconds)], ['Visits', num(p.visitCount)], ['Average visit', time(p.visitCount ? p.seconds / p.visitCount : 0)],
     ['Matches', num(played)], ['Won', played ? `${Math.round((won / played) * 100)}%` : 'None'], ['Coins', num(p.coins)], ['Level', `${levelAt(p.xp)} (${num(p.xp)} XP)`],
-    ['Rank', `${tierOf(p.elo).name} ${p.elo}`], ['Ranked this season', `${p.rankedWins} won, ${p.rankedLosses} lost`], ['Daily streak', num(p.streak)], ['Friends', num(p.friends)],
+    ['Rank', `${rankAt(p.elo).rank.name} ${rankAt(p.elo).division} (${p.elo})`], ['Ranked this season', `${p.rankedWins} won, ${p.rankedLosses} lost`], ['Daily streak', num(p.streak)], ['Friends', num(p.friends)],
   ];
   return (
     <>

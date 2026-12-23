@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ROUNDS, TIERS, allMissions } from '@engine';
+import { RANKS, ROUNDS, allMissions } from '@engine';
 import { TIPS } from '@/game/coach';
 import { EMOTES } from '@/game/emotes';
 import { PIECES } from '@/lib/pieces';
@@ -32,7 +32,7 @@ function texts() {
     ['src/game/unlocks.ts', /'(\{0\} [a-z]+)'/g], ['src/screens/Settings.tsx', /name: '([^']*)'/g],
   ] as [string, RegExp][])
     for (const [, a, b] of readFileSync(file, 'utf8').matchAll(pattern)) for (const x of [a, b]) if (x) found.add(x.replaceAll("\\'", "'"));
-  for (const x of [...ROUNDS, ...TIERS.map((x) => x.name), ...allMissions.map((m) => m.text), ...Object.values(TIPS), ...EMOTES, ...PIECES.map((p) => p.mood), 'easy', 'medium', 'hard', 'The House ({0})']) found.add(x);
+  for (const x of [...ROUNDS, ...RANKS.map((x) => x.name), ...allMissions.map((m) => m.text), ...Object.values(TIPS), ...EMOTES, ...PIECES.map((p) => p.mood), 'easy', 'medium', 'hard', 'The House ({0})']) found.add(x);
   // Only seen in builds without a server, or by someone tampering with requests.
   return [...found].filter((x) => !/^Unknown |online build of the game|^This build has no server|not set up in this build/.test(x)).sort();
 }

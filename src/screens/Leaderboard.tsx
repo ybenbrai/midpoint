@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { locale, rich, t as say } from '@/lib/i18n';
-import { TIERS, seasonOf } from '@engine';
+import { locale, t as say } from '@/lib/i18n';
+import { RANKS, START_RATING, STEP, rankAt, seasonOf } from '@engine';
 import { supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 import { Coin } from '@/ui/Hud';
-import { Tier } from '@/ui/Progress';
+import { Mask, RankCard, Tier, rankName } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
 interface Row { id: string; name: string; elo: number; ranked_wins: number; ranked_losses: number }
@@ -41,7 +41,7 @@ export function Leaderboard({ onBack }: { onBack: () => void }) {
         : (
           <ol>
             {rows.map((r, i) => (
-              <li key={r.id} className={`flex items-baseline gap-4 border-t border-line py-2.5 ${r.id === account?.id ? 'text-glow' : ''}`}>
+              <li key={r.id} className={`flex items-center gap-3 border-t border-line py-2.5 ${r.id === account?.id ? 'text-glow' : ''}`}>
                 <span className="w-7 text-end text-muted tabular-nums">{i + 1}</span>
                 <span className="flex-1 truncate text-lg">{r.name}</span>
                 <Tier elo={r.elo} />
@@ -61,12 +61,23 @@ function Season({ last, elo }: { last: { season: string; elo: number; coins: num
   const month = (s: string) => new Date(`${s}-15`).toLocaleDateString(locale(), { month: 'long' });
   return (
     <div className="mb-6">
-      <p className="text-lg">{say('{0} season, days left: {1}', month(seasonOf()), days)}{elo !== undefined && <span className="block">{rich('Your rank: {0}', <Tier elo={elo} />)}</span>}</p>
+      <p className="text-lg">{say('{0} season, days left: {1}', month(seasonOf()), days)}</p>
+      <div className="my-3"><RankCard elo={elo ?? START_RATING} /></div>
       <p className="mt-1 mb-3 text-muted">{say('Play ranked at least once and you\'re paid for the rank you hold when the season ends.')}</p>
       <ul className="tiers">
-        {[...TIERS].reverse().map((t) => <li key={t.name}><b style={{ color: t.color }}>{say(t.name)}</b><span className="text-sm text-muted">{t.from ? `${t.from}+` : say('Start')}</span><span className="tabular-nums"><Coin />{t.reward.toLocaleString(locale())}</span></li>)}
+        {RANKS.map((r, i) => {
+          const mine = rankAt(elo ?? START_RATING).index;
+          return (
+            <li key={r.id} className={i === mine ? 'tier-mine' : i > mine ? 'tier-ahead' : ''} aria-current={i === mine || undefined} style={{ '--rank': r.color } as React.CSSProperties}>
+              <Mask rank={r} /><b style={{ color: r.color }}>{say(r.name)}</b>
+              <span className="text-xs text-muted tabular-nums">{START_RATING + i * 3 * STEP}+</span>
+              <span className="text-sm tabular-nums"><Coin />{r.reward.toLocaleString(locale())}</span>
+            </li>
+          );
+        })}
       </ul>
-      {last && <p className="mt-3 text-glow">{say('You finished {0} as {1} and got {2} coins.', month(last.season), last.elo, last.coins.toLocaleString(locale()))}</p>}
+      <p className="mt-3 text-sm text-muted">{say('Every rank has three steps: 3, 2, 1, then the next rank. A loss costs nothing in Wood and half in Bronze.')}</p>
+      {last && <p className="mt-3 text-glow">{say('You finished {0} as {1} and got {2} coins.', month(last.season), rankName(last.elo), last.coins.toLocaleString(locale()))}</p>}
     </div>
   );
 }

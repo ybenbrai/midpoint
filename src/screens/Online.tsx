@@ -5,7 +5,7 @@ import type { Invite } from '@/App';
 import { callMatch, fetchMatch, supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 import { Coin, brief } from '@/ui/Hud';
-import { Tier } from '@/ui/Progress';
+import { RankCard } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 import { Venues } from '@/ui/Venues';
 
@@ -149,7 +149,8 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
           <p className="title mb-3">{venue.name}</p>
           <Prize venue={venue} />
           <p role="status" className="mt-6 text-2xl">{t('Finding an opponent')}</p>
-          <p className="mt-2 text-muted">{rich('Your rank: {0}', <Tier elo={account.elo} />)} ({account.elo}). {t('Turns are limited to 60 seconds.')}</p>
+          <div className="mx-auto mt-5 max-w-sm text-start"><RankCard elo={account.elo} /></div>
+          <p className="mt-3 text-muted">{t('Turns are limited to 60 seconds.')}</p>
           <button className="btn-line mt-8" onClick={() => setVenue(null)}>{t('Stop searching')}</button>
         </div>
       )}

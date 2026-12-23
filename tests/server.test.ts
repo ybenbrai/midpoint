@@ -3,7 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { handle, type MatchRequest, type Rpc } from '../supabase/functions/_shared/service.ts';
 import type { PlayerView } from '@engine';
-import { chooseAction, levelAt, missionsFor, today, xpAt, TOURNAMENT } from '@engine';
+import { chooseAction, levelAt, missionsFor, rankAt, today, xpAt, TOURNAMENT } from '@engine';
 
 const db = new PGlite();
 const [A, B, C, D] = [1, 2, 3, 4].map((n) => `00000000-0000-0000-0000-00000000000${n}`) as [string, string, string, string];
@@ -106,7 +106,7 @@ describe('ranked', () => {
     const v = await playOut(matchId, [A, B]);
     const { rows } = await db.query<any>('select elo, ranked_wins w, ranked_losses l from profiles where id in ($1,$2) order by id', [A, B]);
     expect(rows[v.winner!]).toEqual({ elo: 1016, w: 1, l: 0 });
-    expect(rows[1 - v.winner!]).toEqual({ elo: 984, w: 0, l: 1 });
+    expect(rows[1 - v.winner!]).toEqual({ elo: 1000, w: 0, l: 1 }) // a loss is free in Wood;
   });
 
   it('matches only players in the same venue, at that venue\'s table', async () => {
@@ -339,8 +339,22 @@ describe('friends, emotes and rematches', () => {
 it('starts a new season with a reward and a softer rating', async () => {
   await db.query(`update profiles set season = '2026-01', elo = 1300, ranked_wins = 5, coins = 1000 where id = $1`, [A]);
   const w = await wallet(A);
-  expect(w).toMatchObject({ elo: 1150, wins: 0, coins: 26_000, lastSeason: { season: '2026-01', elo: 1300, coins: 25_000 } });
-  expect((await wallet(A)).coins).toBe(26_000);
+  expect(w).toMatchObject({ elo: 1150, wins: 0, coins: 13_000, lastSeason: { season: '2026-01', elo: 1300, coins: 12_000 } });
+  expect((await wallet(A)).coins).toBe(13_000);
+});
+
+it('has the same ladder in the database as in the game', async () => {
+  for (const elo of [1000, 1089, 1090, 1179, 1180, 1450, 1809, 1810, 1899, 5000]) {
+    const { rows } = await db.query<any>('select rank_at($1) rank, rank_prize($1)::int prize', [elo]);
+    expect(rows[0]).toEqual({ rank: rankAt(elo).index, prize: rankAt(elo).rank.reward });
+  }
+  expect([1000, 1029, 1030, 1089, 1090, 1899, 3000].map((e) => `${rankAt(e).rank.name} ${rankAt(e).division}`)).toEqual(['Wood 3', 'Wood 3', 'Wood 2', 'Wood 1', 'Bronze 3', 'Nightmare 1', 'Nightmare 1']);
+});
+
+it('takes nothing for a loss in Wood, half in Bronze, and the rest from Silver up', async () => {
+  const after = async (elo: number, points: number) => (await db.query<any>('select rating_after_loss($1, $2) r', [elo, points])).rows[0].r;
+  expect([await after(1060, 16), await after(1100, 16), await after(1200, 16)]).toEqual([1060, 1092, 1184]);
+  await expect(db.query('update profiles set elo = 999 where id = $1', [A])).rejects.toThrow('elo_floor');
 });
 
 describe('tournaments', () => {
