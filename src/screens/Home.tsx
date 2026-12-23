@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { locale, t } from '@/lib/i18n';
 import { HOUSE_BET, levelAt, venueOf, xpAt, type Difficulty } from '@engine';
 import type { Invite, Screen } from '@/App';
@@ -116,7 +116,7 @@ function Bet({ art, versus, about, choice, children }: { art: string; versus: st
         {[62, 66, 92, 96, 100, 128, 132, 136, 140].map((r) => <path key={r} d={`M0-${r} ${r} 0 0 ${r}-${r} 0Z`} />)}
       </svg>
       <img src={`/art/${art}.webp`} alt="" draggable={false} className="bet-art" />
-      <h2 className="versus"><Spark className="h-3 w-3" /><span><small>{t('VS')}</small> {versus}</span><Spark className="h-3 w-3" /></h2>
+      <h2 className="versus"><Spark className="h-3 w-3" /><span style={{ '--n': t('VS').length + versus.length } as CSSProperties}><small>{t('VS')}</small> {versus}</span><Spark className="h-3 w-3" /></h2>
       <p className="bet-about">{about}</p>
       {choice}
       {children}

@@ -190,7 +190,7 @@
   .coin { display: inline-block; width: 1.6em; height: 1.6em; margin: -0.3em 0.35em; vertical-align: middle; filter: brightness(1.15); }
   .bet-art { height: clamp(64px, 23dvh, 190px); filter: drop-shadow(0 8px 14px #000) drop-shadow(0 0 16px rgb(60 200 255 / 0.25)); }
   .versus { display: flex; align-items: center; gap: 12px; font-family: 'Playfair Display Variable', serif; font-weight: 900; font-size: 30px; line-height: 1; }
-  .versus > span { display: inline-block; transform: scaleX(0.74); letter-spacing: 0.04em; margin-inline: -12px; }
+  .versus > span { display: inline-block; transform: scaleX(0.74); letter-spacing: 0.04em; white-space: nowrap; /* The squeeze is visual only. This takes back the empty room it leaves, which grows with the text. */ margin-inline: calc(var(--n) * -0.065em); }
   .versus small { font-size: 0.6em; color: #cdb77a; }
   .bet-about { color: #d6c48f; text-align: center; }
   .venue { position: relative; display: grid; align-content: end; min-height: 124px; padding: 12px 14px; overflow: hidden; text-align: start; border: 1px solid var(--color-line); background: #07090f; transition: border-color 0.2s, box-shadow 0.2s; }
@@ -203,7 +203,7 @@
   .venue .coin { width: 1.4em; height: 1.4em; margin-inline: 0.2em; }
   .venue-name { font-family: 'Playfair Display Variable', serif; font-weight: 800; font-size: 21px; color: #e6cb80; }
   .venue:disabled .venue-name { color: var(--color-muted); }
-  .choice { display: flex; justify-content: center; gap: 4px; margin-bottom: 4px; }
+  .choice { display: flex; justify-content: center; gap: 4px; margin-top: auto; margin-bottom: 4px; }
   .choice button { @apply min-h-11 px-2.5 text-muted; border-bottom: 2px solid transparent; }
   .choice button[aria-checked='true'] { @apply text-ivory; border-color: #35bdf5; text-shadow: 0 0 10px #35bdf5; }
   @media (orientation: portrait) and (max-width: 640px) {

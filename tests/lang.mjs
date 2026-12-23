@@ -56,6 +56,14 @@ async function language(id) {
       await sleep(250);
       if (['phone', 'narrow', 'small'].includes(size)) await page.screenshot({ path: `${shots}/${id}-${size}-${name}.png` });
       const bad = [...await spills(page), ...await clashes(page)];
+      // Side by side, both bets keep their title, choices and button at the same height, inside the card.
+      bad.push(...await page.evaluate(() => {
+        const [a, b] = [...document.querySelectorAll('.bet')];
+        if (!b || Math.abs(a.getBoundingClientRect().top - b.getBoundingClientRect().top) > 2) return [];
+        const out = ['.versus', '.choice', '.neon'].filter((q) => Math.abs(a.querySelector(q).getBoundingClientRect().top - b.querySelector(q).getBoundingClientRect().top) > 1.5).map((q) => `${q} is not level`);
+        for (const c of [a, b]) for (const s of c.querySelectorAll('.versus svg')) { const r = s.getBoundingClientRect(), k = c.getBoundingClientRect(), w = c.querySelector('.versus > span').getBoundingClientRect(); if (r.left < k.left || r.right > k.right || (r.right > w.left && r.left < w.right)) out.push('a title is too wide'); }
+        return out;
+      }));
       if (bad.length) problems.push(`${where} ${name}: ${bad.join(' | ')}`);
     };
     const [lang, dir] = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir]);
