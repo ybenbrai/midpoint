@@ -2,6 +2,7 @@ import { RANKS, STEP, levelAt, rankAt, xpAt, type RankInfo } from '@engine';
 import type { CSSProperties } from 'react';
 import { t } from '@/lib/i18n';
 import { useProfile } from '@/store/profile';
+import { RankBar } from './RankBar';
 
 /** How far this player is from the next level. */
 export function LevelBar({ className = '' }: { className?: string }) {
@@ -23,18 +24,17 @@ export const rankName = (elo: number) => { const { rank, division } = rankAt(elo
 /** A small mask with the name of the rank. */
 export const Tier = ({ elo }: { elo: number }) => { const { rank } = rankAt(elo); return <span className="tier" style={{ color: rank.color }}><Mask rank={rank} />{rankName(elo)}</span>; };
 
-/** The mask, the rank, and how far the next step is. */
+/** The rank, its bar, and how far the next step is. */
 export function RankCard({ elo }: { elo: number }) {
   const { rank, index, division, points, top } = rankAt(elo);
   return (
     <div className="rank-card" style={{ '--rank': rank.color } as CSSProperties}>
-      <Mask rank={rank} />
-      <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="text-2xl font-semibold" style={{ color: rank.color }}>{rankName(elo)}</p>
         <Steps division={division} />
-        {!top && <Bar value={points / STEP} />}
-        <p className="mt-1 text-sm text-muted">{top ? t('The highest rank there is') : t('{0} more points for {1}', STEP - points, division > 1 ? `${t(rank.name)} ${division - 1}` : `${t(RANKS[index + 1]!.name)} 3`)}</p>
       </div>
+      <RankBar elo={elo} />
+      <p className="text-sm text-muted">{top ? t('The highest rank there is') : t('{0} more points for {1}', STEP - points, division > 1 ? `${t(rank.name)} ${division - 1}` : `${t(RANKS[index + 1]!.name)} 3`)}</p>
     </div>
   );
 }

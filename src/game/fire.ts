@@ -3,7 +3,7 @@
 
 import { GOLD, RED, TEAL } from './flames';
 
-export type FireKind = 'box' | 'star' | 'gem' | 'torch' | 'lines';
+export type FireKind = 'box' | 'star' | 'gem' | 'torch' | 'lines' | 'liquid';
 
 export interface Flame {
   canvas: HTMLCanvasElement;
@@ -16,6 +16,8 @@ export interface Flame {
   wind?: () => [number, number];
   /** For `lines`: the picture of the lines the light runs along. */
   light?: string;
+  /** For `liquid`: which of the ten materials fills the bar. `target` is then how full it is. */
+  material?: number;
 }
 
 /** How far flames reach from cards, slots and portraits. 1 is a big blaze. */
@@ -27,7 +29,7 @@ const float SIZE=${SIZE.toFixed(2)};
 uniform vec4 area;    // where this flame is on the sheet, in pixels
 uniform vec2 pad;     // canvas width and the space below the shape, in shape widths
 uniform vec2 rise;    // how far the hot air has moved so far
-uniform vec2 wind; uniform float time, seed, power; uniform int kind;
+uniform vec2 wind; uniform float time, seed, power; uniform int kind, material;
 uniform vec3 deep, mid, hot; uniform sampler2D light; out vec4 o;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -48,8 +50,60 @@ vec4 lines(vec2 uv){
   return vec4(c,max(c.r,max(c.g,c.b)));
 }
 
+// Distance to the nearest point and to the nearest border of a pattern of cells, and a number for the cell.
+vec3 cells(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.;
+  for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 g=vec2(x,y); float h=hash(i+g+vec2(.31,.73)); float l=length(g+vec2(h,hash(i+g+vec2(7.4,3.6)))-f); if(l<a){ b=a; a=l; id=h; } else b=min(b,l); }
+  return vec3(a,b-a,id); }
+// Small lights that come and go. They drift with p.
+float sparks(vec2 p,float size){ vec2 i=floor(p),f=fract(p)-.5; float h=hash(i+3.); vec2 at=(vec2(h,hash(i+11.))-.5)*.6; float l=length(f-at);
+  return step(.45,h)*pow(.5+.5*sin(time*(1.5+3.*h)+h*40.),3.)*(smoothstep(size,0.,l)+.35*smoothstep(size*3.,0.,l)); }
+vec3 ramp(float v){ return v<.5?mix(deep,mid,smoothstep(0.,.5,v)):mix(mid,hot,smoothstep(.5,1.,v)); }
+
+// What fills the progress bar of each rank, from left to right. One unit is the height of the bar.
+vec4 liquid(vec2 uv){
+  float wide=area.z/area.w, t=time; vec2 p=vec2(uv.x*wide,uv.y); vec3 c; float wave=.10, tip=.5;
+  if(material==0){                                    // amber sap: thick and slow, with bubbles
+    float v=fbm(vec2(p.x*.55-t*.14,p.y*1.3)+fbm(p*.6-t*.06)*1.4); c=ramp(.18+.68*v+.15*p.y);
+    for(int i=0;i<3;i++){ float k=float(i); vec2 g=vec2(p.x/2.1+k*.37,0.); float n=floor(g.x), h=hash(vec2(n,k)); float l=fract(t*(.10+.08*h)+h);
+      float e=length(vec2((fract(g.x)-.5)*2.1+sin(t+h*9.)*.08,p.y-l*1.3+.15)); float s=.07+.08*h; c+=hot*(.45*smoothstep(.05,.0,abs(e-s))+.12*smoothstep(s,0.,e)); }
+  }else if(material==1){                              // molten copper: long glowing streaks
+    float v=fbm(vec2(p.x*.5-t*.55,p.y*3.2+fbm(vec2(p.x*.8-t*.4,p.y))*1.6)); c=ramp(smoothstep(.22,.82,v)); c+=hot*sparks(vec2(p.x*1.6-t*.9,p.y*2.),.10)*.8;
+  }else if(material==2){                              // mercury: bands of reflected light
+    float n=fbm(vec2(p.x*.55-t*.22,p.y*.8+t*.05)); float v=.5+.5*sin((n*2.+p.y*.45)*6.); c=ramp(.20+.58*v); c+=.40*pow(v,10.);
+  }else if(material==3){                              // liquid gold: soft folds and a shine that passes over
+    float n=fbm(vec2(p.x*.6-t*.30,p.y*1.2)+fbm(p*.8+vec2(-t*.2,0.))); float v=.5+.5*sin(n*13.); c=ramp(.22+.55*v);
+    c+=hot*(.55*exp(-pow((mod(p.x-p.y*.5-t*2.6,11.)-2.)*1.3,2.))+sparks(vec2(p.x*1.3-t*.35,p.y*2.),.12));
+  }else if(material==4){                              // northern light: curtains that sway
+    float n=noise(vec2(p.x*.5-t*.35,t*.25)); float v=noise(vec2(p.x*2.4+n*3.-t*.5,p.y*.35))*.65+noise(vec2(p.x*5.-t*.9,p.y*.2+3.))*.35; c=ramp(.10+.95*v*(1.1-.45*p.y)); tip=1.1; wave=.0;
+  }else if(material==5){                              // crystal: facets that catch the light in turn
+    vec3 f=cells(vec2(p.x*1.5-t*.12,p.y*1.6)); float v=.5+.5*sin(t*1.3+f.z*40.+p.x*.5); c=ramp(.16+.55*v*v+.18*f.x)+hot*.28*smoothstep(.09,.0,f.y);
+    c+=hot*(1.1*sparks(vec2(p.x*1.2-t*.12,p.y*2.),.12)+.45*exp(-pow((mod(p.x+p.y*.7-t*3.2,13.)-2.)*1.6,2.))); wave=.0; tip=.3;
+  }else if(material==6){                              // violet smoke with gold dust in it
+    vec2 q=vec2(p.x*.75-t*.28,p.y*1.2); float n=fbm(q+vec2(fbm(q+t*.12),fbm(q+4.-t*.10))*1.8); c=mix(deep*.5,mid,smoothstep(.25,.72,n)); c+=mid*.6*smoothstep(.55,.85,n);
+    c+=vec3(1.,.78,.32)*sparks(vec2(p.x*1.5-t*.5,p.y*2.+sin(p.x+t)*.3),.13)*1.3; tip=.9;
+  }else if(material==7){                              // lava: dark crust drifting on the heat below
+    vec2 q=vec2(p.x*1.05-t*.22,p.y*1.25)+(fbm(p*1.3+vec2(-t*.25,t*.1))-.5)*.7; vec3 f=cells(q); float crack=smoothstep(.34,.0,f.y); float pulse=.75+.35*sin(t*1.7+f.z*20.);
+    c=mix(deep*(.22+.5*fbm(p*4.-vec2(t*.8,0.))),mid,crack*pulse); c=mix(c,hot,smoothstep(.62,1.,crack)*pulse*.9); c+=mid*.22;
+  }else if(material==8){                              // spirit fire: cyan and violet tongues racing to the tip
+    float n=fbm(vec2(p.x*.8-t*1.5,p.y*2.4+fbm(vec2(p.x*.7-t*.9,p.y*1.5))*2.)); float m=.5+.5*sin(p.x*.55-t*.8+n*4.);
+    c=mix(deep,mix(mid,vec3(.68,.25,1.),m),smoothstep(.22,.62,n)); c=mix(c,hot,smoothstep(.60,.88,n)); tip=1.3; wave=.22;
+  }else{                                              // a galaxy: clouds of colour and twinkling stars
+    vec2 q=vec2(p.x*.5-t*.10,p.y*.9); float n=fbm(q+fbm(q*1.6+t*.05)*1.6), m=fbm(q*1.3+9.); c=mix(deep*.35,mid,smoothstep(.30,.80,n)); c=mix(c,vec3(1.,.36,.72),smoothstep(.50,.85,m)*.6);
+    c+=hot*(1.3*sparks(vec2(p.x*1.6-t*.16,p.y*2.),.10)+.8*sparks(vec2(p.x*3.1-t*.28,p.y*3.+5.),.13)); tip=.8;
+  }
+  // The front: a moving surface for liquids, a soft end for light.
+  float front=power*(wide+.3)+(power<.995?wave*(sin(p.y*5.+t*2.6)*.6+sin(p.y*9.-t*3.7)*.4):.3);
+  float left=front-p.x; float body=smoothstep(0.,wave>0.&&wave<.2?.10:.35,left);
+  c+=hot*(.75*exp(-max(left,0.)/(tip*.35))*step(power,.995));
+  // Rounder: darker at the walls, with a line of light along the top.
+  c*=.62+.38*smoothstep(0.,.32,uv.y)*smoothstep(1.,.80,uv.y); c+=.13*smoothstep(.10,.0,abs(uv.y-.80));
+  float spill=.45*exp(-max(-left,0.)/(tip*.5))*step(.01,power); body=max(body,spill); c=mix(mid,c,smoothstep(-.02,.05,left));
+  return vec4(clamp(c,0.,1.)*body,body);
+}
+
 void main(){
   vec2 uv=(gl_FragCoord.xy-area.xy)/area.zw;
+  if(kind==5){ o=liquid(uv); return; }
   if(kind==3){ o=lines(uv)*min(power,1.); return; }
   float H=pad.x*area.w/area.z;                       // canvas height in shape widths
   bool pointed=kind==1||kind==4; vec2 p; vec2 b; float d, top, reach, body;
@@ -107,6 +161,19 @@ const stops = new Map<string, Stops>([
   [GOLD, [[0.62, 0.17, 0], [1, 0.62, 0.12], [1, 0.97, 0.76]]],
   [RED, [[0.5, 0, 0.06], [1, 0.2, 0.17], [1, 0.87, 0.7]]],
 ]);
+/** Dark, middle and bright colour of what fills each rank's bar, in the order of RANKS. */
+const MATERIALS: Stops[] = [
+  [[0.3, 0.1, 0.01], [0.86, 0.45, 0.06], [1, 0.85, 0.42]],
+  [[0.32, 0.06, 0.02], [0.9, 0.36, 0.13], [1, 0.8, 0.55]],
+  [[0.16, 0.2, 0.28], [0.58, 0.66, 0.76], [0.97, 0.99, 1]],
+  [[0.45, 0.2, 0], [0.96, 0.66, 0.1], [1, 0.95, 0.65]],
+  [[0.01, 0.2, 0.26], [0.16, 0.74, 0.76], [0.85, 1, 0.98]],
+  [[0.1, 0.22, 0.6], [0.4, 0.68, 1], [0.94, 0.98, 1]],
+  [[0.17, 0.03, 0.36], [0.55, 0.2, 0.92], [0.9, 0.74, 1]],
+  [[0.3, 0.03, 0], [1, 0.33, 0.03], [1, 0.88, 0.4]],
+  [[0.04, 0.09, 0.4], [0.08, 0.72, 0.95], [0.88, 0.98, 1]],
+  [[0.1, 0.04, 0.34], [0.4, 0.2, 0.92], [1, 0.95, 0.86]],
+];
 function stopsOf(color: string): Stops {
   const known = stops.get(color);
   if (known) return known;
@@ -117,9 +184,9 @@ function stopsOf(color: string): Stops {
   stops.set(color, made);
   return made;
 }
-const KIND: Record<FireKind, number> = { box: 0, star: 1, torch: 2, lines: 3, gem: 4 };
+const KIND: Record<FireKind, number> = { box: 0, star: 1, torch: 2, lines: 3, gem: 4, liquid: 5 };
 /** Matches the canvas sizes in index.css. */
-const PAD: Record<FireKind, [number, number]> = { box: [1.9, 0.3], star: [1.9, 0.3], gem: [1.9, 0.3], torch: [1, 0], lines: [1, 0] };
+const PAD: Record<FireKind, [number, number]> = { box: [1.9, 0.3], star: [1.9, 0.3], gem: [1.9, 0.3], torch: [1, 0], lines: [1, 0], liquid: [1, 0] };
 const SHEET = 1024;
 
 interface Lit extends Flame { power: number; rise: [number, number]; wx: number; wy: number; seed: number; blank: boolean; fit: () => void }
@@ -188,7 +255,7 @@ function build(canvas: HTMLCanvasElement): Gpu | null {
   gl.enableVertexAttribArray(p);
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
   gl.enable(gl.SCISSOR_TEST);
-  const at = Object.fromEntries(['area', 'pad', 'rise', 'wind', 'time', 'seed', 'power', 'kind', 'deep', 'mid', 'hot'].map((n) => [n, gl.getUniformLocation(program, n)]));
+  const at = Object.fromEntries(['area', 'pad', 'rise', 'wind', 'time', 'seed', 'power', 'kind', 'material', 'deep', 'mid', 'hot'].map((n) => [n, gl.getUniformLocation(program, n)]));
   return { canvas, gl, at, lights: new Map() };
 }
 
@@ -228,6 +295,7 @@ function plainGlow() {
   for (const f of flames) {
     if (!f.blank) f.canvas.getContext('2d')!.clearRect(0, 0, f.canvas.width, f.canvas.height);
     f.blank = true;
+    delete f.canvas.dataset.live; // the plain filling underneath shows again
     if (f.kind !== 'box') continue;
     const [r, g, b] = stopsOf(f.color)[1].map((v) => Math.round(v * 255));
     f.canvas.parentElement!.style.boxShadow = f.target ? `0 0 0 2px rgb(${r} ${g} ${b}), 0 0 18px rgb(${r} ${g} ${b})` : '';
@@ -253,7 +321,7 @@ function draw(now: number) {
   let row = 0;
   for (const f of flames) {
     const target = f.kind === 'lines' && thrift ? 0 : f.target;
-    f.power += (target - f.power) * Math.min(1, dt * (target > f.power ? 7 : 11));
+    f.power += (target - f.power) * Math.min(1, dt * (f.kind === 'liquid' ? 2.4 : target > f.power ? 7 : 11));
     const { width: w, height: h } = f.canvas;
     if (f.power < 0.02 && target === 0) {
       if (!f.blank) f.canvas.getContext('2d')!.clearRect(0, 0, w, h);
@@ -289,7 +357,8 @@ function draw(now: number) {
     gl.uniform1f(at.power!, f.power);
     gl.uniform1i(at.kind!, KIND[f.kind]);
     if (f.light) bindLight(gpu, f.light);
-    const [deep, mid, hot] = stopsOf(f.color);
+    gl.uniform1i(at.material!, f.material ?? 0);
+    const [deep, mid, hot] = f.material === undefined ? stopsOf(f.color) : MATERIALS[f.material]!;
     gl.uniform3f(at.deep!, ...deep);
     gl.uniform3f(at.mid!, ...mid);
     gl.uniform3f(at.hot!, ...hot);
@@ -300,6 +369,7 @@ function draw(now: number) {
     g.globalCompositeOperation = 'copy';
     g.drawImage(sheet, x, y, w, h, 0, 0, w, h);
     f.blank = false;
+    if (f.kind === 'liquid') f.canvas.dataset.live = '';
   }
   if (placed.length && !still) wake();
 }
@@ -323,7 +393,7 @@ export function ignite(flame: Flame, reduced: boolean) {
   // Fire is soft, so it doesn't need the screen's full resolution. The table light has a fixed size.
   const fit = () => {
     if (flame.kind === 'lines') return;
-    const scale = Math.min(devicePixelRatio, 1.5) * (flame.kind === 'torch' ? 1 : 0.85) * (thrift ? 0.5 : 1);
+    const scale = Math.min(devicePixelRatio, 1.5) * (flame.kind === 'torch' || flame.kind === 'liquid' ? 1 : 0.85) * (thrift ? 0.5 : 1);
     flame.canvas.width = Math.min(SHEET, Math.round(flame.canvas.offsetWidth * scale));
     flame.canvas.height = Math.min(SHEET, Math.round(flame.canvas.offsetHeight * scale));
   };
