@@ -1,4 +1,5 @@
 import { motion, useMotionTemplate, useSpring, useTransform, type PanInfo } from 'framer-motion';
+import { t } from '@/lib/i18n';
 import { useCallback, useRef, useState } from 'react';
 import type { Card } from '@engine';
 import { useInFlight } from '@/game/stage';
@@ -25,7 +26,7 @@ interface HandProps {
 
 export function Hand({ cards, ...rest }: HandProps) {
   return (
-    <div className="flex items-end justify-center" role="group" aria-label="Your hand">
+    <div className="flex items-end justify-center" role="group" aria-label={t('Your hand')}>
       {cards.map((card, i) => {
         const tilt = i - (cards.length - 1) / 2;
         return (
@@ -81,7 +82,7 @@ function HeldCard({ card, active, selected, playable, locked, snapped, onTap, on
       dragMomentum={false}
       dragElastic={1}
       dragTransition={{ bounceStiffness: 420, bounceDamping: 26 }}
-      aria-description={locked(card) ? 'Just drawn by trading. You can trade it again next turn.' : undefined}
+      aria-description={locked(card) ? t('Just drawn by trading. You can trade it again next turn.') : undefined}
       animate={{ y: chosen && !dragging ? -12 : 0, opacity: dragging && snapped ? 0.2 : 1 }}
       whileHover={live ? { scale: 1.07 } : undefined}
       whileDrag={{ scale: snapped ? 0.7 : 1.12, zIndex: 50 }}
@@ -119,7 +120,7 @@ function HeldCard({ card, active, selected, playable, locked, snapped, onTap, on
 /** The opponent's open hand, lying on the far side of the table. */
 export function OpenHand({ cards, name }: { cards: Card[]; name: string }) {
   return (
-    <div className="open-hand" role="group" aria-label={`${name}'s hand`}>
+    <div className="open-hand" role="group" aria-label={t('{0}\'s hand', name)}>
       {cards.map((card) => <OpenCard key={card.id} card={card} />)}
     </div>
   );

@@ -19,7 +19,7 @@ export const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 
 export type Counter = 'plays' | 'wins' | 'midpoints' | 'steals' | 'online' | 'points' | 'hard';
 export type Counters = Partial<Record<Counter, number>>;
 export interface Mission { id: string; text: string; counter: Counter; goal: number; coins: number; xp: number }
-const MISSIONS: Mission[] = [
+export const allMissions: Mission[] = [
   { id: 'win', text: 'Win 2 matches', counter: 'wins', goal: 2, coins: 1_000, xp: 60 },
   { id: 'midpoint', text: 'Score 5 midpoints', counter: 'midpoints', goal: 5, coins: 1_000, xp: 60 },
   { id: 'online', text: 'Play a match against a player', counter: 'online', goal: 1, coins: 1_000, xp: 60 },
@@ -31,7 +31,7 @@ const MISSIONS: Mission[] = [
 /** Three missions a day, the same for everyone. */
 export function missionsFor(day: string): Mission[] {
   const n = Math.floor(Date.parse(day) / 86_400_000);
-  return [0, 1, 2].map((i) => MISSIONS[(n * 3 + i) % MISSIONS.length]!);
+  return [0, 1, 2].map((i) => allMissions[(n * 3 + i) % allMissions.length]!);
 }
 
 /** What one player takes away from a finished match, apart from coins. Leaving early earns nothing. */

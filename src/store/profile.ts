@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { deviceLang, setLang, t, type Lang } from '@/lib/i18n';
 import { START_COINS, levelAt, type Difficulty } from '@engine';
 import { DEFAULT_AVATAR, DEFAULT_DECK } from '@/game/decks';
 import { DEFAULT_FLAME } from '@/game/flames';
@@ -61,6 +62,8 @@ interface Saved {
   owner: string | null;
   /** Show the other player's emotes. */
   emotes: boolean;
+  /** Null follows the device. */
+  lang: Lang | null;
 }
 
 interface ProfileState extends Saved {
@@ -70,7 +73,7 @@ interface ProfileState extends Saved {
   wallet: Wallet | null;
   /** They followed a reset link from an email and still have to choose a new password. */
   recovering: boolean;
-  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty' | 'emotes'>>) => void;
+  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty' | 'emotes' | 'lang'>>) => void;
   /** Makes sure this player exists on the server, as a guest if need be. Throws if that fails. */
   connect: () => Promise<void>;
   refreshWallet: () => Promise<void>;
@@ -109,7 +112,7 @@ export const CARD_BACKS: { id: string; name: string; goal: string; unlocked: (s:
 
 const guest = (): Saved => ({
   name: `Guest ${Math.floor(1000 + Math.random() * 9000)}`,
-  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS, xp: 0, deviceCoins: null, owner: null, emotes: true,
+  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS, xp: 0, deviceCoins: null, owner: null, emotes: true, lang: null,
 });
 
 const report = (what: string) => ({ error }: { error: unknown }) => {
@@ -125,6 +128,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
 
   update: (patch) => {
     set(patch);
+    if (patch.lang) void setLang(patch.lang);
     if (patch.name || patch.cardBack || patch.deck || patch.tabletop || patch.numbers || patch.flame || patch.avatar) void get().publish();
   },
 
@@ -143,7 +147,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   connect: async () => {
     await ensureSession(get().name);
     if (!get().wallet) await get().refreshAccount();
-    if (!get().wallet) throw new Error('Could not reach the server. Check your connection.');
+    if (!get().wallet) throw new Error(t('Could not reach the server. Check your connection.'));
   },
 
   refreshWallet: async () => {
@@ -198,8 +202,8 @@ export const useProfile = create<ProfileState>((set, get) => ({
 
   signOut: async () => {
     await supabase?.auth.signOut();
-    const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes } = get();
-    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, account: null, wallet: null, recovering: false });
+    const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, lang } = get();
+    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, lang, account: null, wallet: null, recovering: false });
   },
 }));
 
@@ -217,13 +221,14 @@ export async function loadProfile() {
   } catch {
     console.warn('Saved profile was unreadable, starting a new one.');
   }
+  await setLang(useProfile.getState().lang ?? deviceLang()).catch(() => {});
   useProfile.setState({ loaded: true });
-  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes }: ProfileState) => {
+  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes, lang }: ProfileState) => {
     setSoundEnabled(sound);
     setMusic({ on: music, piece, volume: musicVolume });
     setFireEnabled(fire);
     setHapticsEnabled(vibration);
-    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes } satisfies Saved));
+    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes, lang } satisfies Saved));
   };
   save(useProfile.getState());
   useProfile.subscribe(save);

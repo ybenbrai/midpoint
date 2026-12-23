@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { t } from '@/lib/i18n';
 import { SLOTS, neighbours, scorePlacement, type Card, type PlayerView } from '@engine';
 import { GOLD, RED } from '@/game/flames';
 import { markerFire, numberArt, useNumbers } from '@/game/numbers';
@@ -45,29 +46,32 @@ export function Track({ view, targets, choosing, ghost, aimed, onSlot, onAim }: 
   const landing = useStage((s) => s.landing);
   // A Sudden Death deal clears the board, so the last slot no longer means anything.
   const settled = landing !== null && board[landing.move.slot!] !== null;
+  // A Joker burns only when the player whose turn it is holds the card that takes it.
+  const holds = view.over ? [] : view.turn === view.you ? view.hand : view.opponentHand;
+  const takeable = (slot: number) => view.stealable.includes(slot) && holds.some((c) => c.rank === slot + 1);
   return (
     <div className={`track ${choosing ? 'track-choosing' : ''}`} data-track>
       {board.map((placed, i) => {
         const valid = targets.includes(i);
         const steal = valid && placed !== null;
-        const label = placed ? `Slot ${rankLabel(i + 1)}: ${cardName(placed.card)}` : `Slot ${rankLabel(i + 1)}: empty`;
+        const label = placed ? t('Slot {0}: {1}', rankLabel(i + 1), cardName(placed.card)) : t('Slot {0}: empty', rankLabel(i + 1));
         return (
           <button
             key={i}
             data-slot={i}
-            aria-label={steal ? `${label}. ${placed.by === view.you ? 'Take it back' : 'Steal it'}.` : valid ? `${label}. Play here for ${scorePlacement(board, i)}.` : label}
+            aria-label={steal ? placed.by === view.you ? t('{0}. Take it back.', label) : t('{0}. Steal it.', label) : valid ? t('{0}. Play here for {1}.', label, scorePlacement(board, i)) : label}
             disabled={!valid}
             onClick={() => onSlot(i)}
             onPointerEnter={() => valid && onAim(i)}
             onPointerLeave={() => onAim(null)}
             onFocus={() => valid && onAim(i)}
             onBlur={() => onAim(null)}
-            className={`slot ${steal ? 'slot-steal' : valid ? 'slot-valid' : ''} ${aimed === i && valid ? 'slot-aimed' : ''} ${view.stealable.includes(i) ? 'slot-open' : ''}`}
+            className={`slot ${steal ? 'slot-steal' : valid ? 'slot-valid' : ''} ${aimed === i && valid ? 'slot-aimed' : ''} ${takeable(i) ? 'slot-open' : ''}`}
           >
             {valid && <span className="beacon" aria-hidden />}
             <Fire kind={markerFire(set)} on={!placed && (choosing ? valid : scorePlacement(board, i) === 7)} power={aimed === i && valid ? 1.5 : 1} />
             <Star rank={i + 1} lit={!placed && (choosing ? valid : scorePlacement(board, i) === 7)} />
-            {placed && (steal || view.stealable.includes(i)) && <div className="slot-card"><Fire color={RED} power={steal ? 1.4 : 1} /></div>}
+            {placed && takeable(i) && <div className="slot-card"><Fire color={RED} power={steal ? 1.4 : 1} /></div>}
             {placed && <SlotCard key={placed.card.id} card={placed.card} slam={landing?.move.card?.id === placed.card.id} />}
             <AnimatePresence>
               {ghost && valid && aimed === i && (
@@ -77,7 +81,7 @@ export function Track({ view, targets, choosing, ghost, aimed, onSlot, onAim }: 
                   transition={{ type: 'spring', stiffness: 520, damping: 26 }}
                 >
                   <div className="slot-card"><CardFace card={ghost} /></div>
-                  <span className="ghost-points">{steal ? (placed.by === view.you ? 'TAKE BACK' : 'STEAL') : `+${scorePlacement(board, i)}`}</span>
+                  <span className="ghost-points">{steal ? (placed.by === view.you ? t('TAKE BACK') : t('STEAL')) : `+${scorePlacement(board, i)}`}</span>
                 </motion.div>
               )}
             </AnimatePresence>

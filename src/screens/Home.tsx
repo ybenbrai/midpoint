@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { locale, t } from '@/lib/i18n';
 import { HOUSE_BET, levelAt, venueOf, xpAt, type Difficulty } from '@engine';
 import type { Invite, Screen } from '@/App';
 import { avatarSrc } from '@/game/decks';
@@ -33,46 +34,46 @@ export function Home({ go, playHouse, practice, openRoom }: {
       <header className="top">
         <Me onClick={() => go('profile')} />
         <div className="top-logo"><Logo /></div>
-        {supabase && <div className="balance" aria-label={`Balance ${coins.toLocaleString()}`}><Coin />{coins < 1e7 ? coins.toLocaleString() : brief(coins)}</div>}
+        {supabase && <div className="balance" aria-label={t('Balance {0}', coins.toLocaleString(locale()))}><Coin />{coins < 1e7 ? coins.toLocaleString(locale()) : brief(coins)}</div>}
       </header>
 
       {invite && (
         <div className="banner" role="status">
-          <span className="min-w-0 flex-1">{invite.from} invites you to {venueOf(invite.venue).name}</span>
-          <button className="btn-main" onClick={() => openRoom({ code: invite.code })}>See room</button>
+          <span className="min-w-0 flex-1">{t('{0} invites you to {1}', invite.from, venueOf(invite.venue).name)}</span>
+          <button className="btn-main" onClick={() => openRoom({ code: invite.code })}>{t('See room')}</button>
         </div>
       )}
 
-      {wallet?.banned && <div className="banner" role="alert">This account has been blocked, so it can't play for coins or online.</div>}
+      {wallet?.banned && <div className="banner" role="alert">{t('This account has been blocked, so it can\'t play for coins or online.')}</div>}
       {event && !invite && (
         <button className="banner event" onClick={() => go('rewards')}>
-          <span className="min-w-0 flex-1 text-left"><b className="block truncate text-glow">{event.title}</b><span className="block truncate text-sm">{event.gift > 0 && !event.collected ? 'Your gift is waiting' : event.message}</span></span>
-          <span className="text-sm text-muted">{timeLeft(event.ends)} left</span>
+          <span className="min-w-0 flex-1 text-start"><b className="block truncate text-glow">{event.title}</b><span className="block truncate text-sm">{event.gift > 0 && !event.collected ? t('Your gift is waiting') : event.message}</span></span>
+          <span className="text-sm text-muted">{t('{0} left', timeLeft(event.ends))}</span>
         </button>
       )}
 
       <div className="my-auto py-2 sm:py-4">
-        <h1 className="title">CHOOSE YOUR BET</h1>
+        <h1 className="title">{t('CHOOSE YOUR BET')}</h1>
         <div className="bets">
           <Bet
-            art="coins-stack" versus="HOUSE" about={busy ? 'Dealing the cards' : coins < bet ? 'Not enough coins for this level' : 'Challenge the dealer'}
-            choice={<Choice label="House difficulty" options={TIERS} value={difficulty} onChange={(id) => update({ difficulty: id })} />}
+            art="coins-stack" versus={t('HOUSE')} about={busy ? t('Dealing the cards') : coins < bet ? t('Not enough coins for this level') : t('Challenge the dealer')}
+            choice={<Choice label={t('House difficulty')} options={TIERS} value={difficulty} onChange={(id) => update({ difficulty: id })} />}
           >
             {supabase ? (
-              <NeonButton onClick={start} disabled={busy || coins < bet} aria-label={`Bet ${bet.toLocaleString()} against house`}>BET<Coin />{bet.toLocaleString()}</NeonButton>
-            ) : <NeonButton onClick={practice}>PLAY</NeonButton>}
+              <NeonButton onClick={start} disabled={busy || coins < bet} aria-label={t('Bet {0} against house', bet.toLocaleString(locale()))}>{t('BET')}<Coin />{bet.toLocaleString(locale())}</NeonButton>
+            ) : <NeonButton onClick={practice}>{t('PLAY')}</NeonButton>}
           </Bet>
           <Bet
-            art="coins-pile" versus="PLAYER" about="Challenge another player"
-            choice={<Choice label="Match type" options={RIVALS} value={rival} onChange={setRival} />}
-          ><NeonButton onClick={() => go(rival)}>CHOOSE A TABLE</NeonButton></Bet>
+            art="coins-pile" versus={t('PLAYER')} about={t('Challenge another player')}
+            choice={<Choice label={t('Match type')} options={RIVALS} value={rival} onChange={setRival} />}
+          ><NeonButton onClick={() => go(rival)}>{t('CHOOSE A TABLE')}</NeonButton></Bet>
         </div>
         {error && (
-          <p role="alert" className="mt-4 text-center"><span className="text-crimson">{error}</span> <button className="btn-quiet !text-ivory underline" onClick={practice}>Practice without coins</button></p>
+          <p role="alert" className="mt-4 text-center"><span className="text-crimson">{error}</span> <button className="btn-quiet !text-ivory underline" onClick={practice}>{t('Practice without coins')}</button></p>
         )}
       </div>
 
-      <nav className="dock" aria-label="Menu">
+      <nav className="dock" aria-label={t('Menu')}>
         <Item icon="gift" name="Rewards" badge={supabase ? rewardsWaiting(wallet) : 0} onClick={() => go('rewards')} />
         <Item icon="friends" name="Friends" badge={asking} onClick={() => go('friends')} />
         <Item icon="cup" name="Tournament" onClick={() => go('tournament')} />
@@ -88,19 +89,19 @@ function Me({ onClick }: { onClick: () => void }) {
   const { name, avatar, xp } = useProfile();
   const level = levelAt(xp);
   return (
-    <button className="me" onClick={onClick} aria-label={`Profile: ${name}, level ${level}`}>
+    <button className="me" onClick={onClick} aria-label={t('Profile: {0}, level {1}', name, level)}>
       <img src={avatarSrc(avatar)} alt="" draggable={false} />
       <span className="min-w-0">
         <span className="block truncate font-medium">{name}</span>
-        {supabase && <><span className="block text-xs text-muted">Level {level}</span><Bar value={(xp - xpAt(level)) / (xpAt(level + 1) - xpAt(level))} /></>}
+        {supabase && <><span className="block text-xs text-muted">{t('Level {0}', level)}</span><Bar value={(xp - xpAt(level)) / (xpAt(level + 1) - xpAt(level))} /></>}
       </span>
     </button>
   );
 }
 
 const Item = ({ icon, name, badge = 0, onClick }: { icon: Parameters<typeof Icon>[0]['name']; name: string; badge?: number; onClick: () => void }) => (
-  <button onClick={onClick} aria-label={badge ? `${name}, ${badge} waiting` : name}>
-    <Icon name={icon} />{name}{badge > 0 && <b className="badge" aria-hidden>{badge}</b>}
+  <button onClick={onClick} aria-label={badge ? t('{0}, {1} waiting', t(name), badge) : t(name)}>
+    <Icon name={icon} />{t(name)}{badge > 0 && <b className="badge" aria-hidden>{badge}</b>}
   </button>
 );
 
@@ -111,7 +112,7 @@ function Bet({ art, versus, about, choice, children }: { art: string; versus: st
         {[62, 66, 92, 96, 100, 128, 132, 136, 140].map((r) => <path key={r} d={`M0-${r} ${r} 0 0 ${r}-${r} 0Z`} />)}
       </svg>
       <img src={`/art/${art}.webp`} alt="" draggable={false} className="bet-art" />
-      <h2 className="versus"><Spark className="h-3 w-3" /><span><small>VS</small> {versus}</span><Spark className="h-3 w-3" /></h2>
+      <h2 className="versus"><Spark className="h-3 w-3" /><span><small>{t('VS')}</small> {versus}</span><Spark className="h-3 w-3" /></h2>
       <p className="bet-about">{about}</p>
       {choice}
       {children}
@@ -125,7 +126,7 @@ function Choice<T extends string>({ label, options, value, onChange }: {
   return (
     <div role="radiogroup" aria-label={label} className="choice">
       {options.map((o) => (
-        <button key={o.id} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}>{o.name}</button>
+        <button key={o.id} role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}>{t(o.name)}</button>
       ))}
     </div>
   );

@@ -5,7 +5,7 @@ const NEW_AFTER = 30 * 60_000;
 
 /** Tells the server that the game is open, and for how long. The id stays in memory, so nothing is left on the device. */
 export function countVisit() {
-  if (!supabase) return () => {};
+  if (!supabase || import.meta.env.DEV) return () => {};
   let id = crypto.randomUUID();
   let left = 0;
   const side = Math.min(screen.width, screen.height);

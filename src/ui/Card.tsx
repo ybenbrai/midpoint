@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n';
 import type { Card as CardModel, Suit } from '@engine';
 import { DEFAULT_DECK, cardArt, useDeck, type Deck } from '@/game/decks';
 
@@ -12,7 +13,7 @@ export const SUITS: Record<Suit, { name: string; color: string }> = {
   3: { name: 'Suns', color: RED },
 };
 
-export const cardName = (c: CardModel) => (c.rank === 0 ? 'Joker' : `${rankLabel(c.rank)} of ${SUITS[c.suit].name}`);
+export const cardName = (c: CardModel) => (c.rank === 0 ? t('Joker') : t('{0} of {1}', rankLabel(c.rank), t(SUITS[c.suit].name)));
 
 const spin = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + (360 / n) * i);
 

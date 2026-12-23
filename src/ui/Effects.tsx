@@ -1,4 +1,5 @@
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
+import { t } from '@/lib/i18n';
 import { useEffect } from 'react';
 import { useDeck } from '@/game/decks';
 import { land, useStage, type Flight, type Landing } from '@/game/stage';
@@ -92,7 +93,7 @@ function Callout({ landing: { move, mine, box } }: { landing: Landing }) {
           animate={{ opacity: [0, 1, 1, 0], scale: [1.9, 0.94, 1, 1.03], y: [0, 0, 0, -16] }}
           transition={{ duration: 1.7, times: [0, 0.13, 0.78, 1] }}
         >
-          <span>{steal ? 'JOKER STEAL!' : '+7 MIDPOINT!'}</span>
+          <span>{steal ? t('JOKER STEAL!') : t('+7 MIDPOINT!')}</span>
         </motion.div>
       </div>
     );

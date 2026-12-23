@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '@/lib/i18n';
 import { Sheet } from '@/ui/Sheet';
 
 const TITLES = { privacy: 'Privacy', terms: 'Terms' };
@@ -9,5 +10,5 @@ export function Legal({ page, onBack }: { page: keyof typeof TITLES; onBack: () 
   useEffect(() => {
     void fetch(`/${page}.html`).then((r) => r.text()).then((text) => setHtml(new DOMParser().parseFromString(text, 'text/html').querySelector('main')!.innerHTML));
   }, [page]);
-  return <Sheet title={TITLES[page]} onBack={onBack}><div className="legal" dangerouslySetInnerHTML={{ __html: html }} /></Sheet>;
+  return <Sheet title={t(TITLES[page])} onBack={onBack}><div className="legal" dangerouslySetInnerHTML={{ __html: html }} /></Sheet>;
 }

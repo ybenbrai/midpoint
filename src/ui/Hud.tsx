@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import { locale, nameOf, t } from '@/lib/i18n';
 import { avatarSrc } from '@/game/decks';
 import { Fire } from './Fire';
 
@@ -38,7 +39,7 @@ export function Frame({ children, className = '' }: { children: ReactNode; class
 export const Coin = () => <img src="/art/coin.webp" alt="" draggable={false} className="coin" />;
 
 /** 2500000 becomes 2.5M. */
-export const brief = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e5 ? `${n / 1e3}K` : n.toLocaleString());
+export const brief = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e5 ? `${n / 1e3}K` : n.toLocaleString(locale()));
 
 export const Logo = () => (
   <div className="logo"><Spark className="h-5 w-5" /><span>MIDPOINT</span><Spark className="h-5 w-5" /></div>
@@ -50,7 +51,7 @@ export function Portrait({ who, flame, avatar, name, points, playing, seconds }:
 }) {
   return (
     <div style={{ '--flame': flame } as CSSProperties} className={`portrait portrait-${who} ${playing ? 'portrait-on' : ''}`}>
-      <div className="portrait-points"><b className="tabular-nums">{points}</b> {points === 1 ? 'POINT' : 'POINTS'}</div>
+      <div className="portrait-points"><b className="tabular-nums">{points}</b> {points === 1 ? t('POINT') : t('POINTS')}</div>
       <div className="portrait-box">
         <Fire on={playing} color={flame} power={0.8} />
         <img src={avatarSrc(avatar)} alt="" draggable={false} />
@@ -61,8 +62,8 @@ export function Portrait({ who, flame, avatar, name, points, playing, seconds }:
         </svg>
         {['left', 'right'].map((side) => <Fire key={side} on={playing} kind="torch" color={flame} className={`flame-${side}`} />)}
       </div>
-      <div className="portrait-state">{playing ? 'PLAYING' : 'WAITING'}{playing && seconds !== null && <span className="tabular-nums"> {seconds}</span>}</div>
-      <div className="portrait-name">{name}</div>
+      <div className="portrait-state">{playing ? t('PLAYING') : t('WAITING')}{playing && seconds !== null && <span className="tabular-nums"> {seconds}</span>}</div>
+      <div className="portrait-name">{nameOf(name)}</div>
     </div>
   );
 }

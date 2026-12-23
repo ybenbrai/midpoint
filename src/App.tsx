@@ -15,6 +15,7 @@ import { Table } from '@/screens/Table';
 import { Tournament } from '@/screens/Tournament';
 import { tableOf } from '@/game/tables';
 import { useTable } from '@/store/game';
+import { useLang } from '@/lib/i18n';
 import { countVisit } from '@/lib/visits';
 import { keepInTouch, useProfile } from '@/store/profile';
 
@@ -25,6 +26,7 @@ export interface Invite { friend?: { id: string; name: string }; code?: string }
 export function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const loaded = useProfile((s) => s.loaded);
+  const lang = useLang((s) => s.lang);
   const { playHouse, playOnline, practice, leave } = useTable.getState();
   const home = () => { setInvite(null); setScreen('home'); };
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -54,7 +56,7 @@ export function App() {
   const online = (id: string) => { playOnline(id); setScreen('table'); };
   const room = (to: Invite) => { setInvite(to); setScreen('room'); };
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig key={lang} reducedMotion="user">
       {screen === 'home' && <Home go={setScreen} openRoom={room} playHouse={async () => { await playHouse(useProfile.getState().difficulty); setScreen('table'); }} practice={() => { practice(useProfile.getState().difficulty); setScreen('table'); }} />}
       {screen === 'table' && <Table onLeave={() => { const next = tour && useTable.getState().mode === 'tournament'; leave(); if (next) setScreen('tournament'); else home(); }} />}
       {screen === 'room' && <Room invite={invite} onBack={home} onMatch={online} />}

@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 /** The level each look opens at. Anything not listed is open from the start. */
 const LEVELS: Record<'deck' | 'table' | 'numbers' | 'flames', Record<string, number>> = {
   deck: { gilded: 2, frost: 3, wildwood: 4, pharaoh: 5, clockwork: 6, cathedral: 7, jade: 8, celestial: 9, neon: 10, ember: 12, luminary: 14 },
@@ -9,8 +11,8 @@ export const opensAt = (kind: keyof typeof LEVELS, id: string) => LEVELS[kind][i
 /** Pictures open together with the deck they come from. */
 export const avatarOpensAt = (id: string) => opensAt('deck', id.split('-')[0]!);
 
-const NAMES = { deck: 'cards', table: 'table', numbers: 'numbers', flames: 'flames' };
+const NAMES = { deck: '{0} cards', table: '{0} table', numbers: '{0} numbers', flames: '{0} flames' };
 /** What reaching this level gives you, for the level-up message. */
 export const opened = (level: number) =>
   (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).flatMap((kind) =>
-    Object.entries(LEVELS[kind]).filter(([, l]) => l === level).map(([id]) => `${id[0]!.toUpperCase()}${id.slice(1)} ${NAMES[kind]}`));
+    Object.entries(LEVELS[kind]).filter(([, l]) => l === level).map(([id]) => t(NAMES[kind], `${id[0]!.toUpperCase()}${id.slice(1)}`)));

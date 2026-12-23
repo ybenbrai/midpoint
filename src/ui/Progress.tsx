@@ -1,4 +1,5 @@
 import { levelAt, tierOf, xpAt } from '@engine';
+import { t } from '@/lib/i18n';
 import { useProfile } from '@/store/profile';
 
 /** How far this player is from the next level. */
@@ -7,7 +8,7 @@ export function LevelBar({ className = '' }: { className?: string }) {
   const level = levelAt(xp), from = xpAt(level), to = xpAt(level + 1);
   return (
     <div className={className}>
-      <div className="flex justify-between text-sm"><span>Level {level}</span><span className="text-muted tabular-nums">{xp - from} / {to - from} XP</span></div>
+      <div className="flex justify-between text-sm"><span>{t('Level {0}', level)}</span><span dir="ltr" className="text-muted tabular-nums">{xp - from} / {to - from} XP</span></div>
       <Bar value={(xp - from) / (to - from)} />
     </div>
   );
@@ -15,7 +16,7 @@ export function LevelBar({ className = '' }: { className?: string }) {
 
 export const Bar = ({ value }: { value: number }) => <div className="bar" aria-hidden><span style={{ width: `${Math.min(1, value) * 100}%` }} /></div>;
 
-export const Tier = ({ elo }: { elo: number }) => { const t = tierOf(elo); return <span className="tier" style={{ color: t.color }}>{t.name}</span>; };
+export const Tier = ({ elo }: { elo: number }) => { const tier = tierOf(elo); return <span className="tier" style={{ color: tier.color }}>{t(tier.name)}</span>; };
 
 const ICONS = {
   gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10 2.500 12 7c2-4.500 5-4 5-2.500S15 7 12 7',

@@ -53,7 +53,14 @@
   }
   /* The squeeze is visual only, so on a left-aligned title it must not spill over its neighbours. */
   .title-left { margin-inline: 0; font-size: 32px; transform-origin: left; }
-  .logo { display: inline-flex; align-items: center; gap: 10px; font-family: 'Poiret One', sans-serif; font-size: 26px; line-height: 1; letter-spacing: 0.16em; color: #d9bd6c; -webkit-text-stroke: 0.6px currentColor; }
+  /* Arabic letters join up, so they can't be squeezed or spaced out, and they need taller lines. The game's name stays as it is. */
+  [lang='ar'] :is(.title, .versus > span) { transform: none; letter-spacing: 0; margin-inline: 0; line-height: 1.4; }
+  [lang='ar'] .title:not(.title-left) { font-size: clamp(30px, 8vw, 54px); }
+  @media (max-height: 440px) { [lang='ar'] .title:not(.title-left) { font-size: 24px; } }
+  [lang='ar'] .callout { letter-spacing: 0; }
+  [dir='rtl'] .title-left { transform-origin: right; }
+  [dir='rtl'] header .btn-quiet > svg { rotate: 180deg; }
+  .logo { direction: ltr; display: inline-flex; align-items: center; gap: 10px; font-family: 'Poiret One', sans-serif; font-size: 26px; line-height: 1; letter-spacing: 0.16em; color: #d9bd6c; -webkit-text-stroke: 0.6px currentColor; }
   .btn-main, .btn-line, .btn-quiet { @apply inline-flex min-h-11 items-center justify-center gap-2 px-4 text-base font-medium whitespace-nowrap transition-colors; }
   :is(.btn-main, .btn-line, .btn-quiet):disabled { @apply opacity-40; }
   .btn-main { border: 1px solid #35bdf5; background: linear-gradient(#0c3144, #071a26); box-shadow: 0 0 12px rgb(30 160 255 / 0.45), inset 0 0 12px rgb(60 190 255 / 0.25); }
@@ -75,7 +82,7 @@
 
   /* ---- Menu ---- */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .me { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 210px; text-align: left; }
+  .me { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 210px; text-align: start; }
   .me > img, .face { width: 46px; height: 46px; object-fit: cover; border: 1px solid var(--color-brass); background: #000; }
   .me > span { flex: 1; }
   .me:hover > img { border-color: var(--color-neon); }
@@ -102,7 +109,7 @@
   .tier { font-weight: 600; }
   .tiers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .tiers li { display: grid; justify-items: center; padding: 8px 2px; border: 1px solid var(--color-line); background: rgb(13 19 28 / 0.85); }
-  .tiers .coin { width: 1.2em; height: 1.2em; margin: -0.2em 0.2em 0 0; }
+  .tiers .coin { width: 1.2em; height: 1.2em; margin: -0.2em 0; margin-inline-end: 0.2em; }
   @media (max-width: 480px) { .tiers { grid-template-columns: 1fr; } .tiers li { grid-template-columns: 1fr 1fr 1fr; padding: 6px 12px; justify-items: start; } .tiers li > :last-child { justify-self: end; } }
   .bracket { display: grid; gap: 14px; grid-auto-flow: column; grid-auto-columns: 1fr; }
   .bracket section { display: flex; flex-direction: column; min-width: 0; }
@@ -111,7 +118,7 @@
   .bracket li { display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding-right: 8px; border: 1px solid var(--color-line); background: rgb(13 19 28 / 0.9); }
   .bracket li > span:only-child { padding-left: 10px; }
   .bracket li > img { height: 100%; aspect-ratio: 1; object-fit: cover; }
-  .bracket small { margin-left: auto; color: var(--color-muted); }
+  .bracket small { margin-inline-start: auto; color: var(--color-muted); }
   .bracket .seat-you { border-color: #35bdf5; color: #fff; }
   .bracket .seat-out { opacity: 0.4; }
   @media (max-width: 480px) { .bracket { gap: 8px; font-size: 13px; } .bracket li > img { display: none; } .bracket li { padding: 0 6px; } .bracket small { display: none; } .bracket li > span:only-child { padding-left: 0; } }
@@ -139,7 +146,7 @@
     .dock { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; } .dock button { min-width: 0; font-size: 11px; }
   }
   @media (max-width: 760px) and (min-height: 700px) { .top-logo { display: block; order: 3; width: 100%; text-align: center; } }
-  @media (max-height: 440px) { .dock button { flex-direction: row; gap: 7px; min-height: 40px; min-width: 0; padding-inline: 12px; } .dock .icon { width: 20px; height: 20px; } .badge { left: 24px; } }
+  @media (max-height: 440px) { .dock button { flex-direction: row; gap: 7px; min-height: 40px; min-width: 0; padding-inline: 12px; } .dock .icon { width: 20px; height: 20px; } .badge { left: auto; inset-inline-start: 24px; } }
   @media (max-width: 360px) { .me { max-width: 150px; gap: 7px; } .me > img { width: 40px; height: 40px; } .dock button { font-size: 10px; } .logo { font-size: 19px; gap: 6px; } .balance { font-size: 15px; } }
 
   /* ---- Bet screen ---- */
@@ -155,7 +162,7 @@
   .versus > span { display: inline-block; transform: scaleX(0.74); letter-spacing: 0.04em; margin-inline: -12px; }
   .versus small { font-size: 0.6em; color: #cdb77a; }
   .bet-about { color: #d6c48f; text-align: center; }
-  .venue { position: relative; display: grid; align-content: end; min-height: 124px; padding: 12px 14px; overflow: hidden; text-align: left; border: 1px solid var(--color-line); background: #07090f; transition: border-color 0.2s, box-shadow 0.2s; }
+  .venue { position: relative; display: grid; align-content: end; min-height: 124px; padding: 12px 14px; overflow: hidden; text-align: start; border: 1px solid var(--color-line); background: #07090f; transition: border-color 0.2s, box-shadow 0.2s; }
   .venue > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: scale 0.4s; }
   .venue::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgb(4 6 11 / 0.1), rgb(4 6 11 / 0.92)); }
   .venue > span { position: relative; z-index: 1; }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { locale, rich, t } from '@/lib/i18n';
 import { venueOf, type Venue } from '@engine';
 import type { Invite } from '@/App';
 import { callMatch, fetchMatch, supabase } from '@/lib/backend';
@@ -8,15 +9,13 @@ import { Tier } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 import { Venues } from '@/ui/Venues';
 
-const Prize = ({ venue }: { venue: Venue }) => <p className="my-3">Entry<Coin />{brief(venue.entry)}, winner takes<Coin />{brief(venue.entry * 2)}</p>;
+const Prize = ({ venue }: { venue: Venue }) => <p className="my-3">{rich('Entry {0}, winner takes {1}', <><Coin />{brief(venue.entry)}</>, <><Coin />{brief(venue.entry * 2)}</>)}</p>;
 
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
+const message = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong. Try again.'));
 
 function Offline() {
   return (
-    <p className="text-muted">
-      This build has no server, so only practice against the House works. The README explains how to connect one.
-    </p>
+    <p className="text-muted">{t('This build has no server, so only practice against the House works. The README explains how to connect one.')}</p>
   );
 }
 
@@ -80,46 +79,44 @@ export function Room({ invite, onBack, onMatch }: { invite: Invite | null; onBac
   const join = () => run(async () => onMatch((await callMatch<{ matchId: string }>({ op: 'join', code })).matchId));
 
   return (
-    <Sheet title="Private room" onBack={onBack}>
+    <Sheet title={t('Private room')} onBack={onBack}>
       {!supabase ? <Offline /> : room ? (
         <div className="text-center">
-          <p className="text-muted">{invite?.friend ? `${invite.friend.name} can see your invitation now. The code also works` : 'Share this code with your opponent'}</p>
+          <p className="text-muted">{invite?.friend ? t('{0} can see your invitation now. The code also works', invite.friend.name) : t('Share this code with your opponent')}</p>
           <p className="my-4 text-7xl font-medium tracking-widest text-glow tabular-nums select-text">{room.code}</p>
           <p className="text-xl text-glow">{room.venue.name}</p>
           <Prize venue={room.venue} />
-          <p role="status">Waiting for them to join</p>
+          <p role="status">{t('Waiting for them to join')}</p>
           {'share' in navigator && (
-            <button className="btn-line mt-6" onClick={() => void navigator.share({ text: `Join my Midpoint room: ${room.code}` }).catch(() => {})}>
-              Share code
-            </button>
+            <button className="btn-line mt-6" onClick={() => void navigator.share({ text: t('Join my Midpoint room: {0}', room.code) }).catch(() => {})}>{t('Share code')}</button>
           )}
         </div>
       ) : found ? (
         <div className="text-center">
-          <p className="text-muted">{found.host} invites you to</p>
+          <p className="text-muted">{t('{0} invites you to', found.host)}</p>
           <p className="title my-3">{found.venue.name}</p>
           <Prize venue={found.venue} />
-          {coins < found.venue.entry && <p className="text-crimson">You have {coins.toLocaleString()} coins, so you can't join this one.</p>}
+          {coins < found.venue.entry && <p className="text-crimson">{t('You have {0} coins, so you can\'t join this one.', coins.toLocaleString(locale()))}</p>}
           <div className="mt-5 flex justify-center gap-2">
-            <button className="btn-line" onClick={() => setFound(null)}>Not now</button>
-            <button className="btn-main" disabled={busy || coins < found.venue.entry} onClick={join}>Pay and play</button>
+            <button className="btn-line" onClick={() => setFound(null)}>{t('Not now')}</button>
+            <button className="btn-main" disabled={busy || coins < found.venue.entry} onClick={join}>{t('Pay and play')}</button>
           </div>
         </div>
       ) : invite?.friend ? (
-        <><h2 className="mb-1 text-xl font-medium">Pick a table to play {invite.friend.name}</h2><Venues disabled={busy} onPick={create} /></>
+        <><h2 className="mb-1 text-xl font-medium">{t('Pick a table to play {0}', invite.friend.name)}</h2><Venues disabled={busy} onPick={create} /></>
       ) : (
         <>
           <form onSubmit={(e) => { e.preventDefault(); void find(); }}>
-            <label htmlFor="code" className="mb-2 block text-xl font-medium">Join a friend</label>
+            <label htmlFor="code" className="mb-2 block text-xl font-medium">{t('Join a friend')}</label>
             <div className="flex gap-2">
               <input
                 id="code" className="field tracking-widest tabular-nums" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="0000"
                 value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               />
-              <button className="btn-line" disabled={busy || code.length !== 4}>Find room</button>
+              <button className="btn-line" disabled={busy || code.length !== 4}>{t('Find room')}</button>
             </div>
           </form>
-          <h2 className="mt-8 mb-1 text-xl font-medium">Or open a room</h2>
+          <h2 className="mt-8 mb-1 text-xl font-medium">{t('Or open a room')}</h2>
           <Venues disabled={busy} onPick={create} />
         </>
       )}
@@ -141,19 +138,19 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
     3000, onMatch, setError,
   );
   return (
-    <Sheet title="Ranked" onBack={onBack}>
+    <Sheet title={t('Ranked')} onBack={onBack}>
       {!supabase ? <Offline /> : !account ? (
         <>
-          <p className="text-muted">Ranked matches change your rating, so they need an account. Your coins, level and friends come with you.</p>
-          <button className="btn-main mt-6 w-full" onClick={onSignIn}>Sign in or create an account</button>
+          <p className="text-muted">{t('Ranked matches change your rating, so they need an account. Your coins, level and friends come with you.')}</p>
+          <button className="btn-main mt-6 w-full" onClick={onSignIn}>{t('Sign in or create an account')}</button>
         </>
       ) : !venue ? <Venues onPick={setVenue} /> : (
         <div className="py-10 text-center">
           <p className="title mb-3">{venue.name}</p>
           <Prize venue={venue} />
-          <p role="status" className="mt-6 text-2xl">Finding an opponent</p>
-          <p className="mt-2 text-muted">You are <Tier elo={account.elo} /> with {account.elo}. Turns are limited to 60 seconds.</p>
-          <button className="btn-line mt-8" onClick={() => setVenue(null)}>Stop searching</button>
+          <p role="status" className="mt-6 text-2xl">{t('Finding an opponent')}</p>
+          <p className="mt-2 text-muted">{rich('Your rank: {0}', <Tier elo={account.elo} />)} ({account.elo}). {t('Turns are limited to 60 seconds.')}</p>
+          <button className="btn-line mt-8" onClick={() => setVenue(null)}>{t('Stop searching')}</button>
         </div>
       )}
       {error && <p role="alert" className="mt-4 text-center text-crimson">{error}</p>}

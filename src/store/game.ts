@@ -35,6 +35,9 @@ interface TableState {
   /** The latest emote from each side. `key` changes every time, so the same one can be shown twice. */
   emote: { mine: { id: number; key: number } | null; theirs: { id: number; key: number } | null };
   error: string | null;
+  /** The board filled up with everything equal. The computer waits until the player has read what happens next. */
+  tied: boolean;
+  playOn: () => void;
   /** The match on the server, if there is one. */
   matchId: () => string | null;
   report: () => Promise<void>;
@@ -67,7 +70,7 @@ export const useTable = create<TableState>((set, get) => {
     if (before && view.seq <= before.seq) return;
     snapshotCards();
     const keep = view.hand.some((c) => c.id === get().selected);
-    set({ ...rest, view, selected: keep ? get().selected : null });
+    set({ ...rest, view, selected: keep ? get().selected : null, tied: !view.over && (get().tied || (!!before && view.suddenDeath > before.suddenDeath)) });
     if (!before) return sfx.slide();
     playSounds(view);
     if (view.over && !before.over) void finish(view);
@@ -96,7 +99,7 @@ export const useTable = create<TableState>((set, get) => {
     local = null;
     matchId = null;
     set({
-      view: null, selected: null, pending: false, error: null, deadline: null, result: null, rescued: false, bet: 0,
+      view: null, selected: null, pending: false, error: null, deadline: null, result: null, rescued: false, bet: 0, tied: false,
       rematch: { asked: false, offered: false }, emote: { mine: null, theirs: null },
     });
   }
@@ -114,6 +117,7 @@ export const useTable = create<TableState>((set, get) => {
     if (!local || local.state.over || local.state.turn !== 1) return;
     const table = local;
     const timer = setTimeout(() => {
+      if (get().tied) return runPractice();
       table.state = applyAction(table.state, 1, chooseAction(viewFor(table.state, 1), table.level, Math.random), Math.random);
       receive(viewFor(table.state, 0));
       runPractice();
@@ -127,8 +131,11 @@ export const useTable = create<TableState>((set, get) => {
     const [next, ...later] = views;
     if (next) receive(next);
     if (later.length) {
-      const timer = setTimeout(() => replay(later), pause());
-      stop = () => clearTimeout(timer);
+      const wait = () => {
+        const timer = setTimeout(() => (get().tied ? wait() : replay(later)), pause());
+        stop = () => clearTimeout(timer);
+      };
+      wait();
     } else if (get().mode === 'tournament' || get().view?.over) {
       void fetchMatch(id!).then((row) => { if (row && matchId === id) set({ deadline: row.deadline, result: row.result }); }, () => {});
     }
@@ -150,7 +157,7 @@ export const useTable = create<TableState>((set, get) => {
 
   return {
     mode: 'practice', level: 'medium', view: null, opponent: { name: '', cardBack: 'house', avatar: HOUSE_AVATAR }, deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE,
-    deadline: null, selected: null, pending: false, error: null, bet: 0, result: null, rescued: false,
+    deadline: null, selected: null, pending: false, error: null, tied: false, bet: 0, result: null, rescued: false,
     rematch: { asked: false, offered: false }, emote: { mine: null, theirs: null },
 
     practice: (level) => {
@@ -242,6 +249,8 @@ export const useTable = create<TableState>((set, get) => {
         void send(() => callMatch({ op: 'act', matchId: id, action }));
       }
     },
+
+    playOn: () => set({ tied: false }),
 
     select: (selected) => {
       if (selected !== null) sfx.flip();

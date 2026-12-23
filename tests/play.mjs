@@ -58,7 +58,7 @@ async function run(name, [width, height]) {
   await page.evaluate(() => [...document.querySelectorAll('[role=tab]')].find((e) => e.textContent === 'Vivid').click()); await sleep(100);
   await page.$eval('[aria-label="Vivid violet 3"]', (e) => e.click());
   await page.reload(); await page.waitForSelector('h1'); await click('Settings');
-  if (await page.$$eval('[role=radio][aria-checked=true]', (r) => r.map((e) => e.getAttribute('aria-label') ?? e.textContent).join()) !== `${deck},${table},${numbers},Vivid violet 3,Match cardsIn use,Hollow Choir`) errors.push('settings were not remembered');
+  if (await page.$$eval('[role=radio][aria-checked=true]', (r) => r.map((e) => e.getAttribute('aria-label') ?? e.textContent).join()) !== `English,${deck},${table},${numbers},Vivid violet 3,Match cardsIn use,Hollow Choir`) errors.push('settings were not remembered');
   await page.click('[aria-label=Back]');
   await click('Easy'); await click('PLAY');
   await sleep(900);
@@ -69,11 +69,12 @@ async function run(name, [width, height]) {
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
     const s = await page.evaluate(() => ({
-      over: !!document.querySelector('[role=dialog]'),
+      over: !!document.querySelector('[role=dialog]'), tied: !!document.querySelector('[role=dialog][aria-label="Sudden Death"]'),
       status: document.querySelector('[role=status]')?.textContent ?? '',
       cards: [...document.querySelectorAll('[aria-label="Your hand"] button')].map((b) => b.getAttribute('aria-label')),
       filled: document.querySelectorAll('[data-slot] [data-card-id]').length,
     }));
+    if (s.tied) { await click('Play on'); await sleep(600); continue; }
     if (s.over) break;
     if (!/^Your turn|Go again/.test(s.status)) { await sleep(100); continue; }
     if (!tradeTested) {

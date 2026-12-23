@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app';
+import { t } from '@/lib/i18n';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { FunctionsHttpError, createClient, type Provider } from '@supabase/supabase-js';
@@ -18,7 +19,7 @@ export const supabase =
     : null;
 
 function client() {
-  if (!supabase) throw new Error('Online play is not set up in this build.');
+  if (!supabase) throw new Error(t('Online play is not set up in this build.'));
   return supabase;
 }
 
@@ -74,9 +75,9 @@ export async function callMatch<T = Record<string, never>>(req: MatchRequest | {
   if (!error) return data as T;
   if (error instanceof FunctionsHttpError) {
     const body = await (error.context as Response).json().catch(() => null);
-    throw new Error(body?.error ?? 'Something went wrong on the server. Try again.');
+    throw new Error(t(body?.error ?? 'Something went wrong on the server. Try again.'));
   }
-  throw new Error('Could not reach the server. Check your connection.');
+  throw new Error(t('Could not reach the server. Check your connection.'));
 }
 
 /** Guests get an anonymous session the first time they go online. */
@@ -116,7 +117,7 @@ export function watchMatch(matchId: string, onRow: (row: MatchRow) => void) {
 
 export async function reportOpponent(matchId: string): Promise<void> {
   const { error } = await client().rpc('report_opponent', { p_match: matchId });
-  if (error) throw new Error('Could not send the report. Try again.');
+  if (error) throw new Error(t('Could not send the report. Try again.'));
 }
 
 /** Where links in emails and sign-in pages lead back to. */
@@ -144,8 +145,8 @@ const MESSAGES: Record<string, string> = {
 /** Turns a sign-in error into something fit to show the player. */
 export function authMessage(e: unknown): string {
   const { code, name } = e as { code?: string; name?: string };
-  if (name === 'AuthRetryableFetchError') return 'Could not reach the server. Check your connection.';
-  return (code && MESSAGES[code]) || 'That didn\'t work. Try again.';
+  if (name === 'AuthRetryableFetchError') return t('Could not reach the server. Check your connection.');
+  return t((code && MESSAGES[code]) || 'That didn\'t work. Try again.');
 }
 
 /** Signs up. A guest's own account is upgraded, so their coins, level and friends stay with them. */

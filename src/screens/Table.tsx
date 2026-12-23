@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useAnimate, useMotionValue, useReducedMotion } from 'framer-motion';
+import { locale, nameOf, t as say, useLang } from '@/lib/i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   JOKER, SWAP_COST, canSwapCard, other, targetsFor,
@@ -75,10 +76,18 @@ export function Table({ onLeave }: { onLeave: () => void }) {
     } else if (tip) lastTip.current = { tip, seq };
   }, [tip, view?.seq, t.selected, tips, update, view]);
 
+  // Against another player the clock keeps running, so the message can't stay in the way for long.
+  const { tied, playOn } = t, timed = t.deadline !== null;
+  useEffect(() => {
+    if (!tied || !timed) return;
+    const timer = setTimeout(playOn, 12_000);
+    return () => clearTimeout(timer);
+  }, [tied, timed, playOn]);
+
   if (!view) {
     return (
       <main className="room screen grid place-items-center text-lg text-muted">
-        <div className="text-center">Joining the table<br /><button className="btn-quiet mt-4" onClick={onLeave}>Leave</button></div>
+        <div className="text-center">{say('Joining the table')}<br /><button className="btn-quiet mt-4" onClick={onLeave}>{say('Leave')}</button></div>
       </main>
     );
   }
@@ -135,16 +144,16 @@ export function Table({ onLeave }: { onLeave: () => void }) {
   return (
     <DeckProvider value={t.deck}>
     <NumbersProvider value={numbersFor(t.numbers, t.tabletop)}>
-    <main style={{ '--rail': `${-100 * table.rail}%`, '--flame': flame } as React.CSSProperties} className={`room relative h-dvh overflow-hidden ${deckOf(t.deck).id === DEFAULT_DECK ? '' : 'room-art'}`} onContextMenu={putDown}>
+    <main dir="ltr" style={{ '--rail': `${-100 * table.rail}%`, '--flame': flame } as React.CSSProperties} className={`room relative h-dvh overflow-hidden ${deckOf(t.deck).id === DEFAULT_DECK ? '' : 'room-art'}`} onContextMenu={putDown}>
       {/* Full-bleed, so the light and glow layers don't move when a shake makes this their containing block. */}
       <div ref={shaker} className="absolute inset-0">
         <img src={table.src} alt="" draggable={false} className="plate" />
         <TableLight table={table} />
 
         <div className="corner">
-          <button className="link" aria-pressed={music} onClick={() => update({ music: !music })}>MUSIC {music ? 'ON' : 'OFF'}</button>
-          <button className="link" aria-pressed={sound} onClick={() => update({ sound: !sound })}>SOUND {sound ? 'ON' : 'OFF'}</button>
-          <button className="link" onClick={() => (canLeaveFreely ? onLeave() : setConfirming(true))}>LEAVE</button>
+          <button className="link" aria-pressed={music} onClick={() => update({ music: !music })}>{say('MUSIC {0}', music ? say('ON') : say('OFF'))}</button>
+          <button className="link" aria-pressed={sound} onClick={() => update({ sound: !sound })}>{say('SOUND {0}', sound ? say('ON') : say('OFF'))}</button>
+          <button className="link" onClick={() => (canLeaveFreely ? onLeave() : setConfirming(true))}>{say('LEAVE')}</button>
         </div>
 
         <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={view.scores[them]} playing={!view.over && view.turn === them} seconds={seconds} /><Said emote={t.emote.theirs} /></section>
@@ -165,18 +174,18 @@ export function Table({ onLeave }: { onLeave: () => void }) {
           >
             <Fire on={overSwap && tradeOpen} color={GOLD} power={1.2} />
             {overSwap && tradeOpen ? (
-              <><Chevrons /><strong key="cost">−{SWAP_COST} pt</strong><span>RELEASE TO TRADE</span></>
+              <><Chevrons /><strong key="cost">{say('−{0} pt', SWAP_COST)}</strong><span>{say('RELEASE TO TRADE')}</span></>
             ) : card && locked(card) ? (
-              <span>JUST DRAWN. TRADE IT NEXT TURN</span>
+              <span>{say('JUST DRAWN. TRADE IT NEXT TURN')}</span>
             ) : view.scores[me] < SWAP_COST && view.turn === me ? (
-              <><span>TRADING COSTS {SWAP_COST} POINT</span><small>Your score is 0</small></>
+              <><span>{say('TRADING COSTS {0} POINT', SWAP_COST)}</span><small>{say('Your score is 0')}</small></>
             ) : view.deckCount === 0 ? (
-              <span>NO CARDS LEFT TO DRAW</span>
+              <span>{say('NO CARDS LEFT TO DRAW')}</span>
             ) : (
-              <><span>DRAG HERE TO TRADE A CARD</span><span>−{SWAP_COST} POINT</span></>
+              <><span>{say('DRAG HERE TO TRADE A CARD')}</span><span>{say('−{0} POINT', SWAP_COST)}</span></>
             )}
           </button>
-          <NeonButton className="trade-all" disabled={!active || view.deckCount === 0} onClick={() => t.act({ type: 'discard' })}>TRADE ALL &amp; END TURN</NeonButton>
+          <NeonButton className="trade-all" disabled={!active || view.deckCount === 0} onClick={() => t.act({ type: 'discard' })}>{say('TRADE ALL & END TURN')}</NeonButton>
         </section>
 
         <section className="area-hand">
@@ -189,20 +198,29 @@ export function Table({ onLeave }: { onLeave: () => void }) {
 
         {dragging && dragging.toward !== null && <DragGuide at={at} slot={dragging.toward} />}
 
-        <Status view={view} opponent={t.opponent.name} error={t.error ?? (offline && t.mode !== 'practice' ? 'No connection. Trying to reconnect' : null)} tip={tip && !dragging && !confirming ? TIPS[tip] : null} hint={active && card && targets.length === 0 && !overSwap ? whyNot(view, card) : null} />
+        <Status view={view} opponent={t.opponent.name} error={t.error ?? (offline && t.mode !== 'practice' ? say('No connection. Trying to reconnect') : null)} tip={tip && !dragging && !confirming ? say(TIPS[tip]) : null} hint={active && card && targets.length === 0 && !overSwap ? whyNot(view, card) : null} />
       </div>
 
       <Effects />
 
       <AnimatePresence>
         {confirming && !view.over && (
-          <Dialog key="confirm" label="Leave this match?">
-            <h2 className="text-2xl font-medium">Leave this match?</h2>
-            <p className="mt-2 text-muted">You lose the match{t.bet > 0 && ` and your ${t.bet.toLocaleString()} coins`}.</p>
+          <Dialog key="confirm" label={say('Leave this match?')}>
+            <h2 className="text-2xl font-medium">{say('Leave this match?')}</h2>
+            <p className="mt-2 text-muted">{t.bet > 0 ? say('You lose the match and your {0} coins.', t.bet.toLocaleString(locale())) : say('You lose the match.')}</p>
             <div className="mt-6 flex gap-2">
-              <button className="btn-line flex-1" onClick={() => setConfirming(false)}>Keep playing</button>
-              <button className="btn-main flex-1" onClick={() => { setConfirming(false); t.resign(); }}>Leave</button>
+              <button className="btn-line flex-1" onClick={() => setConfirming(false)}>{say('Keep playing')}</button>
+              <button className="btn-main flex-1" onClick={() => { setConfirming(false); t.resign(); }}>{say('Leave')}</button>
             </div>
+          </Dialog>
+        )}
+        {t.tied && !confirming && (
+          <Dialog key="tied" label={say('Sudden Death')} delay={1.2}>
+            <h2 className="title !text-5xl">{say('IT\'S A TIE')}</h2>
+            <p className="mt-2 text-center text-lg text-glow">{say('Sudden Death')}</p>
+            <p className="mt-3">{view.last?.startedSuddenDeath ? say('The board is full. Points: {0} each. Midpoints: {1} each.', view.scores[me], view.midpoints[me]) : say('The board is full, and you were equal on points and midpoints.')}</p>
+            <p className="mt-3">{say('You play on with a new board. The first midpoint on it wins the match, whatever the score.')}</p>
+            <button className="btn-main mt-6 w-full" autoFocus onClick={t.playOn}>{say('Play on')}</button>
           </Dialog>
         )}
         {view.over && <Result key="result" view={view} onLeave={onLeave} />}
@@ -252,8 +270,8 @@ function useCountdown(deadline: string | null): number | null {
 /** Explains a card that has nowhere to go, since the Joker rules in particular are easy to misread. */
 function whyNot(view: PlayerView, card: Card): string {
   const there = view.board[card.rank - 1];
-  if (there?.card.rank !== JOKER) return `Slot ${rankLabel(card.rank)} is already filled`;
-  return there.by === view.you ? 'Too late to take that Joker back' : 'Too late: a Joker can only be stolen right after it\'s played';
+  if (there?.card.rank !== JOKER) return say('Slot {0} is already filled', rankLabel(card.rank));
+  return there.by === view.you ? say('Too late to take that Joker back') : say('Too late: a Joker can only be stolen right after it\'s played');
 }
 
 /** Arrows running inward from every side of the trade box. */
@@ -268,13 +286,13 @@ const Chevrons = () => (
 /** Always read out. Only shown when the table itself doesn't make it obvious. */
 function Status({ view, opponent, error, tip, hint }: { view: PlayerView; opponent: string; error: string | null; tip: string | null; hint: string | null }) {
   const mine = view.turn === view.you;
-  const skipped = view.last?.skipped ? (mine ? 'They have no move. Go again.' : 'You have no move.') : null;
-  const sudden = view.suddenDeath > 0 ? 'Sudden Death: first midpoint wins' : null;
+  const skipped = view.last?.skipped ? (mine ? say('They have no move. Go again.') : say('You have no move.')) : null;
+  const sudden = view.suddenDeath > 0 ? say('Sudden Death: first midpoint wins') : null;
   const shown = error ?? hint ?? skipped ?? sudden ?? tip;
   const jokers = mine ? view.stealable.filter((i) => view.hand.some((c) => c.rank === i + 1)) : [];
   return (
     <>
-      <p role="status" className="sr-only left-8 top-8">{mine ? 'Your turn' : `${opponent} is playing`}. {jokers.map((i) => `You can ${view.board[i]?.by === view.you ? 'take back' : 'steal'} the Joker on ${rankLabel(i + 1)}. `)}{shown}</p>
+      <p role="status" className="sr-only left-8 top-8">{mine ? say('Your turn') : say('{0} is playing', opponent)}. {jokers.map((i) => `${view.board[i]?.by === view.you ? say('You can take back the Joker on {0}.', rankLabel(i + 1)) : say('You can steal the Joker on {0}.', rankLabel(i + 1))} `)}{shown}</p>
       {shown && <p className={`notice ${error ? 'text-crimson' : shown === tip ? 'coach' : ''}`} aria-hidden>{shown}</p>}
     </>
   );
@@ -287,7 +305,7 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
       initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay } }} exit={{ opacity: 0 }}
     >
       <motion.div
-        role="dialog" aria-modal aria-label={label}
+        dir={useLang.getState().lang === 'ar' ? 'rtl' : 'ltr'} role="dialog" aria-modal aria-label={label}
         className="w-full max-w-sm"
         initial={{ y: 30 }} animate={{ y: 0, transition: { delay } }}
       >
@@ -298,7 +316,7 @@ function Dialog({ label, delay = 0, children }: { label: string; delay?: number;
 }
 
 /** A reaction next to the player who sent it. It fades by itself. */
-const Said = ({ emote }: { emote: { id: number; key: number } | null }) => (emote ? <span key={emote.key} className="said" role="status">{EMOTES[emote.id]}</span> : null);
+const Said = ({ emote }: { emote: { id: number; key: number } | null }) => (emote ? <span key={emote.key} className="said" role="status">{say(EMOTES[emote.id]!)}</span> : null);
 
 function Emotes({ onSend }: { onSend: (id: number) => void }) {
   const [open, setOpen] = useState(false);
@@ -306,8 +324,8 @@ function Emotes({ onSend }: { onSend: (id: number) => void }) {
   const send = (id: number) => { onSend(id); setOpen(false); setResting(true); setTimeout(() => setResting(false), 2500); };
   return (
     <div className="emotes">
-      <button className="emote-open" aria-label="Emotes" aria-expanded={open} disabled={resting} onClick={() => setOpen(!open)}><Icon name="smile" /></button>
-      {open && <div className="emote-list">{EMOTES.map((e, id) => <button key={e} onClick={() => send(id)}>{e}</button>)}</div>}
+      <button className="emote-open" aria-label={say('Emotes')} aria-expanded={open} disabled={resting} onClick={() => setOpen(!open)}><Icon name="smile" /></button>
+      {open && <div className="emote-list">{EMOTES.map((e, id) => <button key={e} onClick={() => send(id)}>{say(e)}</button>)}</div>}
     </div>
   );
 }
@@ -324,9 +342,9 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   const tied = view.scores[0] === view.scores[1];
   const behind = view.scores[view.winner!]! < view.scores[other(view.winner!)]!;
   const reason =
-    view.last === null ? (won ? 'Your opponent left or ran out of time.' : 'You left or ran out of time.')
-    : view.suddenDeath > 0 && (view.last.points === 7 || behind) ? 'Decided by a Sudden Death midpoint.'
-    : tied ? 'Scores tied, so midpoints decided it.'
+    view.last === null ? (won ? say('Your opponent left or ran out of time.') : say('You left or ran out of time.'))
+    : view.suddenDeath > 0 && (view.last.points === 7 || behind) ? (won ? say('It was a tie, and you got the first Sudden Death midpoint.') : say('It was a tie, and your opponent got the first Sudden Death midpoint.'))
+    : tied ? say('Scores tied, so midpoints decided it.')
     : null;
   const again = async () => {
     if (mode === 'practice') return practice(level);
@@ -335,46 +353,46 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
     try { await playHouse(level); } catch (e) { setNote((e as Error).message); setDealing(false); }
   };
   const tell = (job: Promise<unknown>, done: string) => void job.then(() => setNote(done), (e: Error) => setNote(e.message));
-  const befriend = () => { setAdded(true); tell(callMatch({ op: 'befriend', matchId: useTable.getState().matchId() ?? undefined }), `Friend request sent to ${opponent.name}.`); };
+  const befriend = () => { setAdded(true); tell(callMatch({ op: 'befriend', matchId: useTable.getState().matchId() ?? undefined }), say('Friend request sent to {0}.', opponent.name)); };
   const news = result?.levelUp ? opened(result.level) : [];
   return (
-    <Dialog label="Match result" delay={view.last ? 2.3 : 0}>
-      <h2 className="title !text-5xl">{won ? 'YOU WIN' : 'YOU LOSE'}</h2>
-      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString()}</p>}
-      {result?.elo !== undefined && <p className="text-center">Rating {result.elo >= 0 ? '+' : '−'}{Math.abs(result.elo)}</p>}
+    <Dialog label={say('Match result')} delay={view.last ? 2.3 : 0}>
+      <h2 className="title !text-5xl">{won ? say('YOU WIN') : say('YOU LOSE')}</h2>
+      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString(locale())}</p>}
+      {result?.elo !== undefined && <p className="text-center">{say('Rating {0}{1}', result.elo >= 0 ? '+' : '−', Math.abs(result.elo))}</p>}
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
-      {rescued && <p className="mt-1 text-center text-muted">You ran low, so the House staked you back to {coins.toLocaleString()}.</p>}
-      <table className="mt-4 w-full text-left tabular-nums">
-        <thead className="text-sm text-muted"><tr><th /><th className="text-right font-normal">Points</th><th className="text-right font-normal">Midpoints</th></tr></thead>
+      {rescued && <p className="mt-1 text-center text-muted">{say('You ran low, so the House staked you back to {0}.', coins.toLocaleString(locale()))}</p>}
+      <table className="mt-4 w-full text-start tabular-nums">
+        <thead className="text-sm text-muted"><tr><th /><th className="text-end font-normal">{say('Points')}</th><th className="text-end font-normal">{say('Midpoints')}</th></tr></thead>
         <tbody className="text-lg">
-          {[{ who: 'You', p: me }, { who: opponent.name, p: them }].map(({ who, p }) => (
+          {[{ who: say('You'), p: me }, { who: nameOf(opponent.name), p: them }].map(({ who, p }) => (
             <tr key={p} className="border-t border-line">
               <td className="py-1.5">{who}</td>
-              <td className="text-right">{view.scores[p]}</td>
-              <td className="text-right">{view.midpoints[p]}</td>
+              <td className="text-end">{view.scores[p]}</td>
+              <td className="text-end">{view.midpoints[p]}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {result && (
         <div className="mt-3">
-          {result.levelUp && <p className="mb-2 text-center text-glow">Level {result.level}! +<Coin />{result.bonus.toLocaleString()}{news.length > 0 && <span className="block text-sm">New in Settings: {news.join(', ')}</span>}</p>}
+          {result.levelUp && <p className="mb-2 text-center text-glow">{say('Level')}{' '}{result.level}! +<Coin />{result.bonus.toLocaleString(locale())}{news.length > 0 && <span className="block text-sm">{say('New in Settings: {0}', news.join(', '))}</span>}</p>}
           <LevelBar /><p className="mt-1 text-sm text-muted">+{result.xp} XP</p>
         </div>
       )}
       <div className="mt-5 flex gap-2">
-        <button className={`${mode === 'tournament' ? 'btn-main' : 'btn-line'} flex-1`} onClick={onLeave}>{mode === 'tournament' ? 'See the bracket' : 'Leave table'}</button>
-        {(mode === 'practice' || mode === 'house') && <button className="btn-main flex-1" disabled={dealing || (mode === 'house' && coins < bet)} onClick={again}>Play again</button>}
-        {mode === 'private' && <button className="btn-main flex-1" disabled={rematch.asked || coins < bet} onClick={askRematch}>{rematch.asked ? 'Waiting' : rematch.offered ? 'Accept rematch' : 'Rematch'}</button>}
+        <button className={`${mode === 'tournament' ? 'btn-main' : 'btn-line'} flex-1`} onClick={onLeave}>{mode === 'tournament' ? say('See the bracket') : say('Leave table')}</button>
+        {(mode === 'practice' || mode === 'house') && <button className="btn-main flex-1" disabled={dealing || (mode === 'house' && coins < bet)} onClick={again}>{say('Play again')}</button>}
+        {mode === 'private' && <button className="btn-main flex-1" disabled={rematch.asked || coins < bet} onClick={askRematch}>{rematch.asked ? say('Waiting') : rematch.offered ? say('Accept rematch') : say('Rematch')}</button>}
       </div>
-      {mode === 'private' && rematch.offered && !rematch.asked && <p role="status" className="mt-2 text-center text-glow">{opponent.name} wants a rematch</p>}
-      {mode === 'private' && rematch.asked && <p role="status" className="mt-2 text-center text-muted">Waiting for {opponent.name}</p>}
-      {mode === 'private' && !rematch.asked && coins < bet && <p className="mt-2 text-center text-muted">You need {bet.toLocaleString()} coins for a rematch.</p>}
+      {mode === 'private' && rematch.offered && !rematch.asked && <p role="status" className="mt-2 text-center text-glow">{say('{0} wants a rematch', opponent.name)}</p>}
+      {mode === 'private' && rematch.asked && <p role="status" className="mt-2 text-center text-muted">{say('Waiting for {0}', opponent.name)}</p>}
+      {mode === 'private' && !rematch.asked && coins < bet && <p className="mt-2 text-center text-muted">{say('You need {0} coins for a rematch.', bet.toLocaleString(locale()))}</p>}
       {(note ?? error) && <p role="status" className="mt-2 text-center text-sm">{note ?? error}</p>}
       {!opponent.bot && (
         <div className="mt-1 flex justify-center text-sm">
-          <button className="btn-quiet !text-sm" disabled={added} onClick={befriend}>Add friend</button>
-          <button className="btn-quiet !text-sm" onClick={() => tell(report(), 'Thanks. We\'ll look at this name.')}>Report name</button>
+          <button className="btn-quiet !text-sm" disabled={added} onClick={befriend}>{say('Add friend')}</button>
+          <button className="btn-quiet !text-sm" onClick={() => tell(report(), say('Thanks. We\'ll look at this name.'))}>{say('Report name')}</button>
         </div>
       )}
     </Dialog>

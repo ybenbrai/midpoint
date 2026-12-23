@@ -91,3 +91,7 @@ Every request goes through the `admin` Edge Function, which checks that table fi
 - Experience, daily rewards, missions, seasons and tournament prizes are all in `engine/progress.ts` and `engine/bracket.ts`. The database has its own copy of the level formula and the season rewards, in the economy migration, so change both.
 - Looks open at the levels in `src/game/unlocks.ts`. This is checked in the app only, since looks don't affect play.
 - Online turns last 60 seconds, after which the waiting player wins.
+
+## Languages
+
+English is written in the code, inside `t('...')`. The other languages are in `src/lang`, one file each, with the English text as the key. `tests/lang.test.ts` fails when a text is missing, and `tests/lang.mjs` checks every screen in every language. To add one, add a file there and a line in `LANGUAGES` in `src/lib/i18n.ts`. The admin page, the privacy page and the terms are in English only.
