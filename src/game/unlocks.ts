@@ -1,0 +1,16 @@
+/** The level each look opens at. Anything not listed is open from the start. */
+const LEVELS: Record<'deck' | 'table' | 'numbers' | 'flames', Record<string, number>> = {
+  deck: { gilded: 2, frost: 3, wildwood: 4, pharaoh: 5, clockwork: 6, cathedral: 7, jade: 8, celestial: 9, neon: 10, ember: 12, luminary: 14 },
+  table: { midnight: 2, lotus: 3, tidewater: 4, brassworks: 6, circuit: 8, hive: 10, dragonbone: 12 },
+  numbers: { sapphire: 2, visor: 3, console: 4, petal: 5, vortex: 6, crystal: 7, cogwork: 8, thorn: 9 },
+  flames: { vivid: 3, pastel: 6, royal: 10 },
+};
+export const opensAt = (kind: keyof typeof LEVELS, id: string) => LEVELS[kind][id] ?? 1;
+/** Pictures open together with the deck they come from. */
+export const avatarOpensAt = (id: string) => opensAt('deck', id.split('-')[0]!);
+
+const NAMES = { deck: 'cards', table: 'table', numbers: 'numbers', flames: 'flames' };
+/** What reaching this level gives you, for the level-up message. */
+export const opened = (level: number) =>
+  (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).flatMap((kind) =>
+    Object.entries(LEVELS[kind]).filter(([, l]) => l === level).map(([id]) => `${id[0]!.toUpperCase()}${id.slice(1)} ${NAMES[kind]}`));

@@ -1,7 +1,7 @@
 import {
-  JOKER, SLOTS, SWAP_COST, canSwap, canSwapCard, createDeck, scoreAt, shuffle, targetsFor,
-  type Action, type PlayerView, type Rng,
-} from '@engine';
+  JOKER, SLOTS, SWAP_COST, canSwap, canSwapCard, createDeck, scoreAt, shuffle, targetsFor, type Rng,
+} from './rules.ts';
+import type { Action, PlayerView } from './types.ts';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -20,7 +20,7 @@ const tradableCards = (v: PlayerView) => v.hand.filter((c) => canSwapCard(v, v.y
 const pick = <T,>(items: T[], rng: Rng): T => items[Math.floor(rng() * items.length)]!;
 
 /** The House only ever sees a PlayerView: both open hands, but never the deck. */
-export function chooseAction(view: PlayerView, difficulty: Difficulty, rng: Rng = Math.random): Action {
+export function chooseAction(view: PlayerView, difficulty: Difficulty, rng: Rng): Action {
   const options = plays(view);
   if (difficulty === 'easy') return easy(view, options, rng);
   if (difficulty === 'medium') return medium(view, options, rng);
@@ -129,7 +129,7 @@ function hard(view: PlayerView, options: Play[], rng: Rng): Action {
     // Only a card with nowhere to go is worth paying to replace.
     const dead = view.hand.findIndex((c) => targetsFor(view, c).length === 0 && !view.justTraded.includes(c.id));
     if (dead >= 0) {
-      const steal = view.stealable ?? -1;
+      const steal = view.stealable[0] ?? -1;
       rated.push({
         action: { type: 'swap', cardId: view.hand[dead]!.id },
         value:

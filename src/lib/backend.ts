@@ -2,7 +2,7 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { FunctionsHttpError, createClient, type Provider } from '@supabase/supabase-js';
-import type { PlayerView } from '@engine';
+import type { Counters, Mode, PlayerView } from '@engine';
 import type { MatchRequest } from '../../supabase/functions/_shared/service.ts';
 import { storage } from './storage';
 
@@ -29,10 +29,26 @@ export interface Opponent {
   /** Their flame colour, or null if they never chose one. */
   flame?: string | null;
   elo?: number;
+  /** Played by the computer. */
+  bot?: boolean;
+}
+
+/** What a finished match paid. */
+export interface Earned { xp: number; coins: number; level: number; levelUp: boolean; bonus: number; elo?: number }
+
+export interface Friend { id: string; name: string; avatar: string; elo: number; xp: number; online: boolean; state: 'friend' | 'asked' | 'asks' }
+
+/** This player's side of the server: coins, progress and friends. */
+export interface Wallet {
+  coins: number; xp: number; elo: number; wins: number; losses: number; season: string;
+  lastSeason: { season: string; elo: number; coins: number } | null;
+  friendCode: string; imported: boolean; tournament: string | null;
+  streak: number; dailyReady: boolean; counters: Counters; claimed: string[];
+  social: { friends: Friend[]; invites: { code: string; venue: string; from: string }[] };
 }
 
 export interface MatchRow {
-  mode: 'private' | 'ranked';
+  mode: Mode;
   venue: string;
   /** The host's cards and numbers, and the venue's table, fixed when the match starts. */
   deck: string;
@@ -41,6 +57,11 @@ export interface MatchRow {
   view: PlayerView;
   opponent: Opponent;
   deadline: string | null;
+  bet: number;
+  /** The other player asked for another match. */
+  rematch: boolean;
+  emote: { id: number; at: string } | null;
+  result: Earned | null;
 }
 
 /** Calls the match server. Throws an Error with a message fit to show the player. */
@@ -64,7 +85,7 @@ export async function ensureSession(name: string): Promise<void> {
 
 export async function fetchMatch(matchId: string): Promise<MatchRow | null> {
   const { data, error } = await client()
-    .from('match_views').select('mode, venue, deck, tabletop, numbers, view, opponent, deadline').eq('match_id', matchId).maybeSingle();
+    .from('match_views').select('mode, venue, deck, tabletop, numbers, view, opponent, deadline, bet, rematch, emote, result').eq('match_id', matchId).maybeSingle();
   if (error) throw error;
   return data as MatchRow | null;
 }
@@ -87,15 +108,6 @@ export function watchMatch(matchId: string, onRow: (row: MatchRow) => void) {
       void client().removeChannel(channel);
     },
   };
-}
-
-/** An online match this player left without finishing, if it can still be played. */
-export async function findUnfinished(): Promise<string | null> {
-  if (!supabase || !(await supabase.auth.getSession()).data.session) return null;
-  const recent = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data } = await supabase.from('match_views').select('match_id')
-    .eq('view->>over', 'false').gt('deadline', recent).order('deadline', { ascending: false }).limit(1);
-  return data?.[0]?.match_id ?? null;
 }
 
 export async function reportOpponent(matchId: string): Promise<void> {
@@ -130,6 +142,23 @@ export function authMessage(e: unknown): string {
   const { code, name } = e as { code?: string; name?: string };
   if (name === 'AuthRetryableFetchError') return 'Could not reach the server. Check your connection.';
   return (code && MESSAGES[code]) || 'That didn\'t work. Try again.';
+}
+
+/** Signs up. A guest's own account is upgraded, so their coins, level and friends stay with them. */
+export async function register(email: string, password: string, name: string): Promise<boolean> {
+  const { auth } = client();
+  const guest = (await auth.getSession()).data.session?.user.is_anonymous;
+  if (!guest) {
+    const { data, error } = await auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: returnTo } });
+    if (error) throw error;
+    return data.session !== null;
+  }
+  const { data, error } = await auth.updateUser({ email, password }, { emailRedirectTo: returnTo });
+  if (error) throw error;
+  if (!data.user.email) return false;
+  const fresh = await auth.refreshSession();
+  if (fresh.error) throw fresh.error;
+  return true;
 }
 
 export async function signInWith(provider: Provider): Promise<void> {

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { venueOf, type Venue } from '@engine';
-import { callMatch, ensureSession, fetchMatch, supabase } from '@/lib/backend';
+import type { Invite } from '@/App';
+import { callMatch, fetchMatch, supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 import { Coin, brief } from '@/ui/Hud';
+import { Tier } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 import { Venues } from '@/ui/Venues';
 
@@ -13,7 +15,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 function Offline() {
   return (
     <p className="text-muted">
-      Online play needs a Supabase project. Follow the steps in the README, then restart the app. Games against the House work without one.
+      This build has no server, so only practice against the House works. The README explains how to connect one.
     </p>
   );
 }
@@ -46,12 +48,12 @@ function usePoll(check: (() => Promise<string | null>) | null, every: number, on
   }, [running, every]);
 }
 
-export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: string) => void }) {
-  const { name, coins } = useProfile();
+export function Room({ invite, onBack, onMatch }: { invite: Invite | null; onBack: () => void; onMatch: (id: string) => void }) {
+  const coins = useProfile((s) => s.coins);
   const [room, setRoom] = useState<{ id: string; code: string; venue: Venue } | null>(null);
   /** The room behind the code, so its price is clear before joining. */
   const [found, setFound] = useState<{ venue: Venue; host: string } | null>(null);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(invite?.code ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,26 +63,27 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
     setBusy(true);
     setError(null);
     try {
-      await ensureSession(name);
-      await useProfile.getState().publish();
+      await useProfile.getState().connect();
       await job();
     } catch (e) {
       setError(message(e));
     }
     setBusy(false);
   };
-  const create = (venue: Venue) => run(async () => setRoom({ ...(await callMatch<{ id: string; code: string }>({ op: 'create', venue: venue.id })), venue }));
+  const create = (venue: Venue) => run(async () => setRoom({ ...(await callMatch<{ id: string; code: string }>({ op: 'create', venue: venue.id, friend: invite?.friend?.id })), venue }));
   const find = () => run(async () => {
     const { venue, host } = await callMatch<{ venue: string; host: string }>({ op: 'find', code });
     setFound({ venue: venueOf(venue), host });
   });
+  // Coming from an invitation, the code is already known.
+  useEffect(() => { if (invite?.code) void find(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const join = () => run(async () => onMatch((await callMatch<{ matchId: string }>({ op: 'join', code })).matchId));
 
   return (
     <Sheet title="Private room" onBack={onBack}>
       {!supabase ? <Offline /> : room ? (
         <div className="text-center">
-          <p className="text-muted">Share this code with your opponent</p>
+          <p className="text-muted">{invite?.friend ? `${invite.friend.name} can see your invitation now. The code also works` : 'Share this code with your opponent'}</p>
           <p className="my-4 text-7xl font-medium tracking-widest text-glow tabular-nums select-text">{room.code}</p>
           <p className="text-xl text-glow">{room.venue.name}</p>
           <Prize venue={room.venue} />
@@ -102,6 +105,8 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
             <button className="btn-main" disabled={busy || coins < found.venue.entry} onClick={join}>Pay and play</button>
           </div>
         </div>
+      ) : invite?.friend ? (
+        <><h2 className="mb-1 text-xl font-medium">Pick a table to play {invite.friend.name}</h2><Venues disabled={busy} onPick={create} /></>
       ) : (
         <>
           <form onSubmit={(e) => { e.preventDefault(); void find(); }}>
@@ -139,7 +144,7 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
     <Sheet title="Ranked" onBack={onBack}>
       {!supabase ? <Offline /> : !account ? (
         <>
-          <p className="text-muted">Ranked matches change your rating, so they need an account. Your guest history comes with you.</p>
+          <p className="text-muted">Ranked matches change your rating, so they need an account. Your coins, level and friends come with you.</p>
           <button className="btn-main mt-6 w-full" onClick={onSignIn}>Sign in or create an account</button>
         </>
       ) : !venue ? <Venues onPick={setVenue} /> : (
@@ -147,7 +152,7 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
           <p className="title mb-3">{venue.name}</p>
           <Prize venue={venue} />
           <p role="status" className="mt-6 text-2xl">Finding an opponent</p>
-          <p className="mt-2 text-muted">Your rating is {account.elo}. Turns are limited to 60 seconds.</p>
+          <p className="mt-2 text-muted">You are <Tier elo={account.elo} /> with {account.elo}. Turns are limited to 60 seconds.</p>
           <button className="btn-line mt-8" onClick={() => setVenue(null)}>Stop searching</button>
         </div>
       )}

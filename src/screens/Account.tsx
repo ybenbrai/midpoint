@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Provider } from '@supabase/supabase-js';
-import { authMessage, callMatch, providers, returnTo, signInWith, supabase } from '@/lib/backend';
+import { authMessage, callMatch, providers, register, returnTo, signInWith, supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 
 /** Runs one request at a time and shows how it went. */
@@ -68,7 +68,7 @@ export function SignedIn({ email }: { email: string }) {
       <p className="mb-3 text-muted">Logged in{email && ` as ${email}`}</p>
       {open === 'password' ? <NewPassword onDone={() => setOpen(null)} /> : open === 'delete' ? (
         <>
-          <p>Delete your account, rating and match history? This can't be undone.</p>
+          <p>Delete your account, coins, rating, friends and match history? This can't be undone.</p>
           <div className="mt-3 flex gap-2">
             <button className="btn-line" onClick={() => setOpen(null)}>Keep account</button>
             <button className="btn-line !text-crimson" disabled={busy} onClick={remove}>Delete account</button>
@@ -81,6 +81,21 @@ export function SignedIn({ email }: { email: string }) {
           <button className="btn-quiet" onClick={() => setOpen('delete')}>Delete account</button>
         </div>
       )}
+      {shown}
+    </div>
+  );
+}
+
+/** Guests have data on the server too, so they can delete it without making an account first. */
+export function DeleteGuest() {
+  const signOut = useProfile((s) => s.signOut);
+  const [sure, setSure] = useState(false);
+  const { busy, run, shown } = useJob();
+  const remove = () => run(async () => { await callMatch({ op: 'delete_account' }); await signOut(); }, (e) => (e as Error).message);
+  return (
+    <div className="mt-3">
+      {sure ? <><p>Delete your guest coins, level, friends and match history? This can't be undone.</p><div className="mt-2 flex gap-2"><button className="btn-line" onClick={() => setSure(false)}>Keep them</button><button className="btn-line !text-crimson" disabled={busy} onClick={remove}>Delete</button></div></>
+        : <button className="btn-quiet -ml-3" onClick={() => setSure(true)}>Delete my guest data</button>}
       {shown}
     </div>
   );
@@ -108,9 +123,8 @@ export function SignIn({ name }: { name: string }) {
       if (error) throw error;
       return;
     }
-    const { data, error } = await auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: returnTo } });
-    if (error) throw error;
-    if (!data.session) return 'Check your email for a confirmation link, then log in.';
+    if (!(await register(email, password, name))) return 'Check your email for a confirmation link, then log in.';
+    await useProfile.getState().refreshAccount();
   });
   const go = (to: typeof mode) => { setMode(to); clear(); };
 

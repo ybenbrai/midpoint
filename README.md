@@ -7,7 +7,7 @@ A two-player card game about landing exactly halfway. One codebase for web, iOS 
     npm install
     npm run dev            # http://localhost:5173
 
-Games against the House work without a connection.
+Without a connection, or without a server, players can still practise against the House for no coins.
 
 ## Online play
 
@@ -47,7 +47,7 @@ GitHub builds and tests the web, Android and iOS apps on every push. Each run ha
 | `supabase/functions/_shared/engine` | The rules. Used by both the app and the server |
 | `supabase/functions/_shared/service.ts` | Rooms, ranked queue, moves, timeouts |
 | `supabase/migrations` | Tables, row-level security, ELO |
-| `src/game/ai.ts` | The three House difficulties |
+| `supabase/functions/_shared/engine/ai.ts` | The three House difficulties |
 | `art` | Original artwork as shaders, rendered to `public/art` |
 | `src/game/fire.ts` | The live fire shader and its shared renderer |
 | `src/game/decks.ts` | The card designs and avatars. `art/decks.py` cuts them from the supplied sheets |
@@ -62,8 +62,8 @@ GitHub builds and tests the web, Android and iOS apps on every push. Each run ha
 ## How online matches stay fair
 
 The server holds the deck and both hands and applies every move itself. Both hands are open,
-but the deck order never leaves the server. ELO changes only inside the database transaction that ends a ranked match. Wins, losses and
-midpoints on the profile are reported by the app, so treat them as personal stats.
+but the deck order never leaves the server. ELO changes only inside the database transaction that ends a ranked match. Coins, levels,
+missions and match history are written the same way, including matches against the House.
 
 ## Rules the original spec left open
 
@@ -71,9 +71,13 @@ midpoints on the profile are reported by the app, so treat them as personal stat
 - A card drawn by swapping can't be swapped again until your next turn.
 - Swapped and discarded cards leave the game. The deck is not reshuffled.
 - A match ends early only when the deck is empty and neither player can play. If just one is stuck, their turn is skipped.
+- A Joker can be taken with the matching card for two turns: first by the opponent, then by whoever played it.
 - Sudden Death deals a new board and keeps the tied scores. The first midpoint wins.
 - Hands are face up for both players.
 - Bets use play money. The House costs 500, 2,000 or 5,000 by difficulty. Online, players meet in a venue with a fixed entry
   (`engine/venues.ts`), so both pay the same. The bet leaves the balance when the match starts and the winner gets it back doubled.
-  Coins stay on the device, can't be bought, and are topped up to 2,000 when a player can't afford any match.
+  Coins are kept by the server, can't be bought, and are topped up to 2,000 when a player can't afford any match.
+- Leaving a match, or closing the game during one, loses it.
+- Experience, daily rewards, missions, seasons and tournament prizes are all in `engine/progress.ts` and `engine/bracket.ts`. The database has its own copy of the level formula and the season rewards, in the economy migration, so change both.
+- Looks open at the levels in `src/game/unlocks.ts`. This is checked in the app only, since looks don't affect play.
 - Online turns last 60 seconds, after which the waiting player wins.

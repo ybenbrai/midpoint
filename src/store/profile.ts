@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Difficulty } from '@/game/ai';
+import { START_COINS, levelAt, type Difficulty } from '@engine';
 import { DEFAULT_AVATAR, DEFAULT_DECK } from '@/game/decks';
 import { DEFAULT_FLAME } from '@/game/flames';
 import { MATCH_TABLE } from '@/game/numbers';
@@ -9,12 +9,12 @@ import { setSoundEnabled } from '@/lib/audio';
 import { setHapticsEnabled } from '@/lib/haptics';
 import { setMusic } from '@/lib/music';
 import { DEFAULT_MUSIC } from '@/lib/pieces';
-import { supabase } from '@/lib/backend';
+import { callMatch, ensureSession, supabase, type Wallet } from '@/lib/backend';
 import { storage } from '@/lib/storage';
 
 export interface MatchRecord {
   id: string;
-  mode: 'ai' | 'private' | 'ranked';
+  mode: 'ai' | 'private' | 'ranked' | 'tournament';
   opponent: string;
   won: boolean;
   my_score: number;
@@ -52,24 +52,31 @@ interface Saved {
   tips: string[];
   difficulty: Difficulty;
   history: MatchRecord[];
-  /** Play money. It can't be bought, sold or cashed out. */
+  /** Play money. It can't be bought, sold or cashed out. The server keeps the real balance, this is the last one seen. */
   coins: number;
+  xp: number;
+  /** Coins earned before the server kept them, waiting for an account to move to. */
+  deviceCoins: number | null;
+  /** Whose history this is. */
+  owner: string | null;
+  /** Show the other player's emotes. */
+  emotes: boolean;
 }
 
 interface ProfileState extends Saved {
   loaded: boolean;
   account: Account | null;
-  /** The last loss emptied the balance, so it was topped up. */
-  rescued: boolean;
+  /** Null until the server has answered. Players get one the first time they play for coins. */
+  wallet: Wallet | null;
   /** They followed a reset link from an email and still have to choose a new password. */
   recovering: boolean;
-  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty'>>) => void;
-  /** Puts coins on the table when a match starts. Walking away from the match forfeits them. */
-  placeBet: (bet: number) => number;
-  takeBack: (bet: number) => void;
-  topUp: () => void;
-  /** Saves a finished match. The winner gets the bet back, doubled. */
-  record: (r: MatchRecord, bet: number) => void;
+  update: (patch: Partial<Pick<Saved, 'name' | 'deck' | 'tabletop' | 'numbers' | 'flame' | 'avatar' | 'cardBack' | 'sound' | 'music' | 'piece' | 'musicVolume' | 'fire' | 'vibration' | 'tips' | 'difficulty' | 'emotes'>>) => void;
+  /** Makes sure this player exists on the server, as a guest if need be. Throws if that fails. */
+  connect: () => Promise<void>;
+  refreshWallet: () => Promise<void>;
+  refreshHistory: () => Promise<void>;
+  /** Saves a practice match on this device. The server records the others. */
+  record: (r: MatchRecord) => void;
   /** Sends name, avatar and cards to the server, so the other player sees them. */
   publish: () => Promise<void>;
   refreshAccount: () => Promise<void>;
@@ -78,12 +85,6 @@ interface ProfileState extends Saved {
 
 const KEY = 'midpoint.profile';
 const HISTORY_LIMIT = 500;
-const START_COINS = 10_000;
-/** What a match against the House costs. The winner gets double. Online, the venue sets the price. */
-export const HOUSE_BET: Record<Difficulty, number> = { easy: 500, medium: 2_000, hard: 5_000 };
-/** Players who can't afford any match are staked back up to this, so nobody gets locked out. */
-export const TOP_UP = 2_000;
-const toppedUp = (coins: number) => (coins < HOUSE_BET.easy ? TOP_UP : coins);
 export const HARD_HOUSE = 'The House (hard)';
 
 export const statsOf = (history: MatchRecord[]) => ({
@@ -108,7 +109,7 @@ export const CARD_BACKS: { id: string; name: string; goal: string; unlocked: (s:
 
 const guest = (): Saved => ({
   name: `Guest ${Math.floor(1000 + Math.random() * 9000)}`,
-  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS,
+  deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE, flame: DEFAULT_FLAME, avatar: DEFAULT_AVATAR, cardBack: MATCH_DECK, sound: true, music: true, piece: DEFAULT_MUSIC, musicVolume: 0.5, fire: true, vibration: true, tips: [], difficulty: 'medium', history: [], coins: START_COINS, xp: 0, deviceCoins: null, owner: null, emotes: true,
 });
 
 const report = (what: string) => ({ error }: { error: unknown }) => {
@@ -119,7 +120,7 @@ export const useProfile = create<ProfileState>((set, get) => ({
   ...guest(),
   loaded: false,
   account: null,
-  rescued: false,
+  wallet: null,
   recovering: false,
 
   update: (patch) => {
@@ -139,58 +140,66 @@ export const useProfile = create<ProfileState>((set, get) => ({
       });
   },
 
-  placeBet: (wanted) => {
-    const bet = Math.min(wanted, get().coins);
-    set({ coins: get().coins - bet });
-    return bet;
-  },
-  takeBack: (bet) => set((s) => ({ coins: s.coins + bet })),
-  topUp: () => set((s) => ({ coins: toppedUp(s.coins) })),
-
-  record: (r, bet) => {
-    set((s) => {
-      const coins = s.coins + (r.won ? bet * 2 : 0);
-      return { history: [r, ...s.history].slice(0, HISTORY_LIMIT), coins: toppedUp(coins), rescued: toppedUp(coins) !== coins };
-    });
-    if (supabase && get().account) void supabase.from('match_history').insert(r).then(report('this match'));
+  connect: async () => {
+    await ensureSession(get().name);
+    if (!get().wallet) await get().refreshAccount();
+    if (!get().wallet) throw new Error('Could not reach the server. Check your connection.');
   },
 
-  refreshAccount: async () => {
-    const user = (await supabase?.auth.getSession())?.data.session?.user;
-    if (!supabase || !user || user.is_anonymous) return set({ account: null });
+  refreshWallet: async () => {
+    if (!supabase || !(await supabase.auth.getSession()).data.session) return;
+    const show = (wallet: Wallet) => set((s) => ({
+      wallet, coins: wallet.coins, xp: wallet.xp,
+      account: s.account && { ...s.account, elo: wallet.elo, ranked_wins: wallet.wins, ranked_losses: wallet.losses },
+    }));
+    const wallet = await callMatch<Wallet>({ op: 'sync' });
+    const { account, deviceCoins } = get();
+    if (!account || deviceCoins === null) return show(wallet);
+    // Coins from before balances lived on the server move over once.
+    show(wallet.imported ? wallet : await callMatch<Wallet>({ op: 'import', coins: deviceCoins }));
+    set({ deviceCoins: null });
+  },
 
-    const profile = await supabase.from('profiles').select('*').eq('id', user.id).single();
-    if (profile.error) return console.warn('Could not load your profile', profile.error);
-    const { name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses } = profile.data;
-    // A new account has no look yet, so it takes over the one chosen on this device.
-    const look = get();
-    set({
-      name, cardBack: card_back ?? look.cardBack, deck: deck ?? look.deck, tabletop: tabletop ?? look.tabletop,
-      numbers: numbers ?? look.numbers, flame: flame ?? look.flame, avatar: avatar ?? look.avatar,
-      account: { id: user.id, email: user.email ?? '', elo, ranked_wins, ranked_losses },
-    });
-    if (!deck || !tabletop || !numbers || !flame || !avatar || !card_back) await get().publish();
-
-    const local = get().history;
-    if (local.length) {
-      await supabase.from('match_history')
-        .upsert(local, { onConflict: 'user_id,id', ignoreDuplicates: true }).then(report('your match history'));
-    }
-    const remote = await supabase.from('match_history')
+  refreshHistory: async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('match_history')
       .select('id, mode, opponent, won, my_score, their_score, midpoints, played_at')
       .order('played_at', { ascending: false }).limit(HISTORY_LIMIT);
-    if (remote.error) return console.warn('Could not load your match history', remote.error);
-    const merged = new Map([...get().history, ...(remote.data as MatchRecord[])].map((r) => [r.id, r]));
+    if (error) return console.warn('Could not load your match history', error);
+    const merged = new Map([...get().history, ...(data as MatchRecord[])].map((r) => [r.id, r]));
     set({
       history: [...merged.values()]
         .sort((a, b) => Date.parse(b.played_at) - Date.parse(a.played_at)).slice(0, HISTORY_LIMIT),
     });
   },
 
+  record: (r) => set((s) => ({ history: [r, ...s.history].slice(0, HISTORY_LIMIT) })),
+
+  refreshAccount: async () => {
+    const user = (await supabase?.auth.getSession())?.data.session?.user;
+    if (!supabase || !user) return set({ account: null, wallet: null });
+
+    const profile = await supabase.from('profiles')
+      .select('name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses').eq('id', user.id).single();
+    if (profile.error) return console.warn('Could not load your profile', profile.error);
+    const { name, card_back, deck, tabletop, numbers, flame, avatar, elo, ranked_wins, ranked_losses } = profile.data;
+    // A new account has no look yet, so it takes over the one chosen on this device.
+    const look = get();
+    const someoneElse = look.owner !== null && look.owner !== user.id;
+    set({
+      name, cardBack: card_back ?? look.cardBack, deck: deck ?? look.deck, tabletop: tabletop ?? look.tabletop,
+      numbers: numbers ?? look.numbers, flame: flame ?? look.flame, avatar: avatar ?? look.avatar,
+      account: user.is_anonymous ? null : { id: user.id, email: user.email ?? '', elo, ranked_wins, ranked_losses },
+      owner: user.id, ...(someoneElse ? { history: [], wallet: null } : {}),
+    });
+    if (!deck || !tabletop || !numbers || !flame || !avatar || !card_back) await get().publish();
+    await Promise.all([get().refreshHistory(), get().refreshWallet().catch((e) => console.warn('Could not load your coins', e))]);
+  },
+
   signOut: async () => {
     await supabase?.auth.signOut();
-    const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty } = get();
-    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, account: null, recovering: false });
+    const { sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes } = get();
+    set({ ...guest(), sound, music, piece, musicVolume, fire, vibration, tips, difficulty, emotes, account: null, wallet: null, recovering: false });
   },
 }));
 
@@ -201,24 +210,41 @@ export async function loadProfile() {
       const saved = JSON.parse(raw) as Partial<Saved>;
       // Profiles from before decks existed: the old default back becomes the new default.
       if (!saved.deck && saved.cardBack === 'brass') saved.cardBack = MATCH_DECK;
+      // Saved before the server kept coins.
+      if (saved.xp === undefined && saved.coins !== undefined) saved.deviceCoins = saved.coins;
       useProfile.setState(saved);
     }
   } catch {
     console.warn('Saved profile was unreadable, starting a new one.');
   }
   useProfile.setState({ loaded: true });
-  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins }: ProfileState) => {
+  const save = ({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes }: ProfileState) => {
     setSoundEnabled(sound);
     setMusic({ on: music, piece, volume: musicVolume });
     setFireEnabled(fire);
     setHapticsEnabled(vibration);
-    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins } satisfies Saved));
+    void storage.setItem(KEY, JSON.stringify({ name, deck, tabletop, numbers, flame, avatar, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, difficulty, history, coins, xp, deviceCoins, owner, emotes } satisfies Saved));
   };
   save(useProfile.getState());
   useProfile.subscribe(save);
-  supabase?.auth.onAuthStateChange((event) => {
+  supabase?.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') useProfile.setState({ recovering: true });
     // Supabase calls made inside this callback deadlock, so defer them.
-    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'PASSWORD_RECOVERY') setTimeout(() => void useProfile.getState().refreshAccount(), 0);
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'PASSWORD_RECOVERY') setTimeout(async () => {
+      // Whatever was being played when the app closed is lost.
+      if (event === 'INITIAL_SESSION' && session) await callMatch({ op: 'tour_leave' }).catch(() => {});
+      await useProfile.getState().refreshAccount();
+    }, 0);
   });
+}
+
+/** This player's level. Without a server there is nothing to earn, so nothing is locked. */
+export const useLevel = () => useProfile((s) => (supabase ? levelAt(s.xp) : Infinity));
+
+/** Keeps coins, friends and invitations up to date while the app is on screen. */
+export function keepInTouch() {
+  const look = () => { if (!document.hidden && useProfile.getState().wallet) void useProfile.getState().refreshWallet().catch(() => {}); };
+  const timer = setInterval(look, 15_000);
+  document.addEventListener('visibilitychange', look);
+  return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
 }

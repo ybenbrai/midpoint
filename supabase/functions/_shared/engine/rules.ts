@@ -37,8 +37,8 @@ function deal(rng: Rng) {
     hands,
     board: Array<Placed | null>(SLOTS).fill(null),
     turn: (rng() < 0.5 ? 0 : 1) as Player,
-    stealable: null,
-    justTraded: [],
+    stealable: [] as number[],
+    justTraded: [] as number[],
   };
 }
 
@@ -47,6 +47,7 @@ export function createGame(rng: Rng): GameState {
     ...deal(rng),
     scores: [0, 0],
     midpoints: [0, 0],
+    steals: [0, 0],
     over: false,
     winner: null,
     suddenDeath: 0,
@@ -78,7 +79,7 @@ type Table = Pick<GameState, 'board' | 'stealable'>;
 export function targetsFor(table: Table, card: Card): number[] {
   if (card.rank === JOKER) return table.board.flatMap((p, i) => (p ? [] : [i]));
   const slot = card.rank - 1;
-  return !table.board[slot] || table.stealable === slot ? [slot] : [];
+  return !table.board[slot] || table.stealable.includes(slot) ? [slot] : [];
 }
 
 const canPlay = (table: Table, hand: Card[]) => hand.some((c) => targetsFor(table, c).length > 0);
@@ -112,7 +113,6 @@ export function applyAction(state: GameState, player: Player, action: Action, rn
         ...base,
         hands: withHand(state.hands, player, state.deck.slice(0, HAND_SIZE)),
         deck: state.deck.slice(HAND_SIZE),
-        stealable: null,
         last: { type: 'discard', player },
       },
       rng,
@@ -148,7 +148,8 @@ export function applyAction(state: GameState, player: Player, action: Action, rn
         ...base,
         board,
         hands: withHand(state.hands, player, hand.with(index, occupant.card)),
-        stealable: null,
+        // Taking your own Joker back is fair play, but it isn't a theft.
+        steals: withAt(state.steals, player, occupant.by === player ? 0 : 1),
         last: { type: 'steal', player, slot, card, points: 0 },
       },
       rng,
@@ -167,22 +168,24 @@ export function applyAction(state: GameState, player: Player, action: Action, rn
     deck: state.deck.slice(need),
     scores: withAt(state.scores, player, points),
     midpoints: withAt(state.midpoints, player, points === 7 ? 1 : 0),
-    stealable: card.rank === JOKER ? slot : null,
+    stealable: card.rank === JOKER ? [...state.stealable, slot] : state.stealable,
     last: { type: 'play', player, slot, card, points },
   };
   // Sudden Death: the first midpoint wins outright.
-  if (state.suddenDeath > 0 && points === 7) return { ...next, stealable: null, over: true, winner: player };
+  if (state.suddenDeath > 0 && points === 7) return { ...next, stealable: [], over: true, winner: player };
   return endTurn(next, rng);
 }
 
 function endTurn(played: GameState, rng: Rng): GameState {
-  const s = { ...played, justTraded: [] };
+  const mover = played.turn;
+  // The mover's older Joker has had both chances. The one just played, and the opponent's, stay open for the next turn.
+  const placed = played.last?.type === 'play' ? played.last.slot : undefined;
+  const open = played.stealable.filter((i) => played.board[i]?.card.rank === JOKER && (played.board[i].by !== mover || i === placed));
+  const s: GameState = { ...played, justTraded: [], stealable: open };
   if (s.board.every(Boolean)) return finish(s, rng);
-  const mover = s.turn;
   const next = other(mover);
   if (s.deck.length > 0 || canPlay(s, s.hands[next])) return { ...s, turn: next };
-  // `next` is stuck, which also closes their steal window.
-  const skipped: GameState = { ...s, stealable: null, last: { ...(s.last as LastMove), skipped: true } };
+  const skipped: GameState = { ...s, last: { ...(s.last as LastMove), skipped: true } };
   return canPlay(skipped, s.hands[mover]) ? skipped : finish(skipped, rng);
 }
 
@@ -193,7 +196,7 @@ function leader(s: GameState): Player | null {
 
 function finish(s: GameState, rng: Rng): GameState {
   const winner = leader(s);
-  if (winner !== null) return { ...s, stealable: null, over: true, winner };
+  if (winner !== null) return { ...s, stealable: [], over: true, winner };
   return {
     ...s,
     ...deal(rng),
@@ -213,6 +216,6 @@ export const forfeit = (state: GameState, winner: Player): GameState => ({
   seq: state.seq + 1,
   over: true,
   winner,
-  stealable: null,
+  stealable: [],
   last: null,
 });

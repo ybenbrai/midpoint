@@ -26,7 +26,7 @@ async function register(name) {
 try {
   const [a, b] = await Promise.all([register('Test Ann'), register('Test Ben')]);
   check('register', true);
-  const profile = async (p) => (await p.db.from('profiles').select('*').eq('id', p.id).single()).data;
+  const profile = async (p) => (await p.db.from('profiles').select('id, name, elo, xp, ranked_wins').eq('id', p.id).single()).data;
   check('registering creates a profile', (await profile(a))?.name === 'Test Ann');
   check('wrong password is refused', !!(await connect().auth.signInWithPassword({ email: a.email, password: 'not-the-password' })).error);
   check('log in', !(await a.db.auth.signInWithPassword(a)).error);
@@ -42,6 +42,35 @@ try {
   check("can't call server functions directly", !!(await a.db.rpc('mp_load', { p_id: randomUUID() })).error);
   check('needs a login to see players', !(await connect().from('profiles').select('id')).data?.length);
   check('needs a login to play', !!(await call(connect(), { op: 'create' })).error);
+
+  check("can't give myself coins", !!(await a.db.from('profiles').update({ coins: 1e6 }).eq('id', a.id)).error);
+  check("can't read balances directly", !!(await a.db.from('profiles').select('coins')).error);
+  const wallet = (db) => call(db, { op: 'sync' });
+  check('starts with 10,000 coins', (await wallet(a.db)).coins === 10000);
+  check('daily reward pays', (await call(a.db, { op: 'daily' })).coins === 500);
+  check('daily reward pays once', !!(await call(a.db, { op: 'daily' })).error);
+
+  // The House, dealt by the server.
+  const house = await call(a.db, { op: 'house', level: 'hard' });
+  let v = house.views?.at(-1), slowest = 0, turns = 0;
+  for (; v && !v.over && turns < 60; turns++) {
+    const t = Date.now(), r = await call(a.db, { op: 'act', matchId: house.matchId, action: turns % 2 ? { type: 'discard' } : (() => { for (const c of v.hand) for (let slot = 0; slot < 13; slot++) if (!v.board[slot] && (c.rank === 0 || c.rank === slot + 1)) return { type: 'play', cardId: c.id, slot }; return { type: 'discard' }; })() });
+    slowest = Math.max(slowest, Date.now() - t);
+    if (r.error) { if (/deck is empty/.test(r.error)) break; check('House move', false, r.error); break; }
+    v = r.views.at(-1);
+  }
+  check(`the House plays (${turns} turns, slowest answer ${slowest} ms)`, turns > 2 && slowest < 6000);
+  await call(a.db, { op: 'abandon' });
+  check('the House match is paid for', (await wallet(a.db)).coins !== 10500);
+
+  // Friends and a tournament.
+  const { friendCode } = await wallet(b.db);
+  check('add a friend by code', (await call(a.db, { op: 'befriend', code: friendCode })).name === 'Test Ben');
+  await call(b.db, { op: 'answer', id: a.id, yes: true });
+  check('friends see each other online', (await wallet(a.db)).social.friends[0]?.online === true);
+  const cup = await call(b.db, { op: 'tour_join' });
+  check('join a tournament', cup.status === 'filling' || cup.status === 'playing', cup.error);
+  await call(b.db, { op: 'tour_leave' });
 
   // Private room between a guest and a player, with a live update.
   const guest = connect();
@@ -78,11 +107,23 @@ try {
   check('report a player', !(await a.db.rpc('report_opponent', { p_match: room.id })).error);
   await b.db.from('profiles').update({ name: 'Hitler' }).eq('id', b.id);
   check('offensive names are replaced', (await profile(b)).name.startsWith('Player '));
+  check('emotes', !(await call(guest, { op: 'emote', matchId: room.id, emote: 1 })).error);
   check('resign', !(await call(guest, { op: 'resign', matchId: room.id })).error);
+  const before = await wallet(guest);
+  check('the loser paid the entry', before.coins === 7500, `${before.coins}`);
+  await call(guest, { op: 'rematch', matchId: room.id });
+  const second = await call(a.db, { op: 'rematch', matchId: room.id });
+  check('rematch', !!second.matchId, second.error);
+  await call(a.db, { op: 'abandon' });
+  const { data: upgraded, error: refused } = await guest.auth.updateUser({ email: `midpoint-test-${randomUUID().slice(0, 8)}@example.com`, password: randomUUID() });
+  await guest.auth.refreshSession();
+  const after = await wallet(guest);
+  check('a guest who registers keeps coins and friends', !!upgraded?.user?.email && after.friendCode === before.friendCode && after.coins >= 12500, refused?.message ?? `${upgraded?.user?.email} ${after.coins}`);
 
   // Ranked: two accounts find each other, and the rating follows the result.
-  await call(a.db, { op: 'queue', venue: 'tidewater' });
-  check('different venues are not matched', !(await call(b.db, { op: 'queue', venue: 'lotus' })).matchId);
+  await call(a.db, { op: 'queue', venue: 'midnight' });
+  check('different venues are not matched', !(await call(b.db, { op: 'queue' })).matchId);
+  check("can't queue for more than you have", /enough coins/.test((await call(b.db, { op: 'queue', venue: 'hive' })).error ?? ''));
   let ranked = null;
   for (let i = 0; i < 6 && !ranked; i++) for (const p of [a, b]) ranked ??= (await call(p.db, { op: 'queue' })).matchId ?? null;
   check('ranked finds an opponent', !!ranked);
@@ -90,9 +131,10 @@ try {
   const [ea, eb] = [await profile(a), await profile(b)];
   check('ratings change', ea.elo === 1016 && eb.elo === 984 && ea.ranked_wins === 1, `${ea.elo} ${eb.elo}`);
 
+  check('history is saved', (await a.db.from('match_history').select('id')).data?.length >= 3);
   const entry = { id: randomUUID(), mode: 'ranked', opponent: 'Test Ben', won: true, my_score: 9, their_score: 4, midpoints: 1, played_at: new Date().toISOString() };
-  check('history is saved', !(await a.db.from('match_history').insert(entry)).error);
-  check('history is private', (await b.db.from('match_history').select('id')).data?.length === 0);
+  check("can't make up results", !!(await a.db.from('match_history').insert(entry)).error);
+  check('history is private', (await b.db.from('match_history').select('user_id')).data?.every((r) => r.user_id === b.id));
 
   for (const db of made.splice(0)) check('delete account', !(await call(db, { op: 'delete_account' })).error);
   check("a deleted account can't log in", !!(await connect().auth.signInWithPassword(a)).error);

@@ -1,13 +1,17 @@
-// Plays the built game in Chrome at several sizes, by tapping and dragging.
-// Usage: npm run build && npm run test:browser   (set CHROME and SHOTS to override)
+// Plays practice matches in Chrome at several sizes, by tapping and dragging.
+// It builds the game without a server, so nothing here can touch the live project. Set CHROME and SHOTS to override.
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
-import { preview } from 'vite';
+import { build, preview } from 'vite';
 
 const port = Number(process.env.PORT ?? 4179);
 const shots = process.env.SHOTS ?? 'test-shots';
 mkdirSync(shots, { recursive: true });
-const server = await preview({ preview: { port }, logLevel: 'error' });
+process.env.VITE_SUPABASE_URL = '';
+process.env.VITE_SUPABASE_ANON_KEY = '';
+const outDir = `node_modules/.play-test-${port}`;
+await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } });
+const server = await preview({ preview: { port }, logLevel: 'error', build: { outDir } });
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: true,
@@ -43,34 +47,24 @@ async function run(name, [width, height]) {
   await page.waitForSelector('h1');
   await sleep(400);
   await shot('home'); await overflow('home');
-  for (const s of ['HOW TO PLAY', 'Guest', 'SETTINGS']) { await click(s); await sleep(250); await shot(s.toLowerCase()); await overflow(s); await page.click('[aria-label=Back]'); }
+  for (const s of ['Rules', 'Guest', 'Settings', 'Rewards', 'Friends', 'Tournament', 'Ranks']) { await click(s); await sleep(250); await shot(s.toLowerCase()); await overflow(s); await page.click('[aria-label=Back]'); }
   // Each size plays with a different deck, table and numbers, and the choices survive a reload.
   const deck = { phone: 'Cathedral', small: 'Frostbound', sideways: 'Pharaoh', desktop: 'Wildwood' }[name];
   const table = { phone: 'Tidewater', small: 'Hive', sideways: 'Midnight', desktop: 'Lotus' }[name];
   const numbers = { phone: 'Crystal', small: 'Console', sideways: 'Thorn', desktop: 'Petal' }[name];
-  await click('SETTINGS');
+  await click('Settings');
   await page.click('[aria-label="Change avatar"]'); await sleep(300); await shot('avatars'); await overflow('avatars');
   for (const label of [`${deck} King`, deck, table, numbers]) await page.$eval(`[role=radio][aria-label="${label}"]`, (e) => e.click());
   await page.evaluate(() => [...document.querySelectorAll('[role=tab]')].find((e) => e.textContent === 'Vivid').click()); await sleep(100);
   await page.$eval('[aria-label="Vivid violet 3"]', (e) => e.click());
-  await page.reload(); await page.waitForSelector('h1'); await click('SETTINGS');
+  await page.reload(); await page.waitForSelector('h1'); await click('Settings');
   if (await page.$$eval('[role=radio][aria-checked=true]', (r) => r.map((e) => e.getAttribute('aria-label') ?? e.textContent).join()) !== `${deck},${table},${numbers},Vivid violet 3,Match cardsIn use,Hollow Choir`) errors.push('settings were not remembered');
   await page.click('[aria-label=Back]');
-  await click('Easy');
-  // Each level has its own price, and richer venues stay shut until the balance covers them.
-  for (const [level, bet] of [['Medium', '2,000'], ['Hard', '5,000'], ['Easy', '500']]) { await click(level); await sleep(30); if (!(await page.$(`[aria-label="Bet ${bet} against house"]`))) errors.push(`${level} does not cost ${bet}`); }
-  await click('CHOOSE A TABLE'); await sleep(400); await shot('venues'); await overflow('venues');
-  if (await page.$('.venue')) {
-    const open = await page.$$eval('.venue:not(:disabled)', (v) => v.length);
-    if (open !== 3) errors.push(`${open} venues are open with 10,000 coins`);
-  }
-  await page.click('[aria-label=Back]');
-  await click('BET500');
+  await click('Easy'); await click('PLAY');
   await sleep(900);
   await page.waitForFunction(() => !document.querySelector('.invisible'), { timeout: 8000 });
   const open = await page.$$eval('[aria-label$="hand"]:not([aria-label="Your hand"]) [role=img]', (c) => c.map((e) => e.getAttribute('aria-label')));
   if (open.length !== 4 || !open.every((l) => /^Joker$| of /.test(l))) errors.push(`opponent hand is not open: ${open}`);
-  let resumed = false;
   let moves = 0, drags = 0, midShot = false, jokerShot = false, popShot = false, tradeTested = false, putDownTested = false;
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
@@ -82,17 +76,6 @@ async function run(name, [width, height]) {
     }));
     if (s.over) break;
     if (!/^Your turn|Go again/.test(s.status)) { await sleep(100); continue; }
-    if (moves === 1 && !resumed) {
-      // The app is closed mid-match. The match must still be there afterwards.
-      const table = () => page.evaluate(() => [...document.querySelectorAll('[data-slot], [aria-label="Your hand"] button')].map((e) => e.getAttribute('aria-label').replace(/\. (Play|Steal).*/, '')).join());
-      const before = await table();
-      await page.reload(); await page.waitForSelector('h1'); await shot('continue');
-      if (!(await page.$('[aria-label="Balance 9,500"]'))) errors.push('the bet did not leave the balance'); await overflow('continue');
-      await click('Continue your match'); await page.waitForSelector('[aria-label="Your hand"]'); await sleep(900);
-      if ((await table()) !== before) errors.push(`the match changed after a restart: ${before} / ${await table()}`);
-      resumed = true;
-      continue;
-    }
     if (!tradeTested) {
       // Trade the first card, then make sure its replacement is refused.
       const first = async () => (await page.$$('[aria-label="Your hand"] button'))[0].evaluate((b) => { if (b.getAttribute('aria-pressed') !== 'true') b.click(); });
@@ -173,9 +156,7 @@ async function run(name, [width, height]) {
   const ended = !!(await page.$('[role=dialog]'));
   if (!ended) errors.push('match did not end in time');
   else {
-    const won = (await page.$eval('[role=dialog]', (d) => d.textContent)).includes('YOU WIN');
     await click('Leave table'); await sleep(200);
-    if (!(await page.$(`[aria-label="Balance ${won ? '10,500' : '9,500'}"]`))) errors.push(`wrong balance after a ${won ? 'win' : 'loss'}`);
     await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('match missing from history');
     await page.reload(); await page.waitForSelector('h1'); await sleep(200); await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('history lost on reload'); }
   await context.close();

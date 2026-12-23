@@ -26,6 +26,7 @@ const rpc = async (name, args) => {
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const userOf = (req) => { try { return JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url')).sub; } catch { return null; } };
 
+const emails = {};
 const api = createServer(async (req, res) => {
   const send = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' });
@@ -36,18 +37,24 @@ const api = createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   const url = new URL(req.url, 'http://x');
   try {
+    const session = (id, user) => {
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      return {
+        access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated' })}.c2ln`,
+        refresh_token: id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, user_metadata: {}, email: emails[id] ?? '', is_anonymous: !emails[id], ...user },
+      };
+    };
     if (url.pathname === '/auth/v1/signup') {
       const id = randomUUID();
       await db.query('insert into auth.users values ($1, $2)', [id, JSON.stringify(JSON.parse(raw).data)]);
-      const exp = Math.floor(Date.now() / 1000) + 3600;
-      return send(200, {
-        access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated' })}.c2ln`,
-        refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, is_anonymous: true, user_metadata: {} },
-      });
+      return send(200, session(id));
     }
+    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') { emails[userOf(req)] = JSON.parse(raw).email; return send(200, session(userOf(req)).user); }
+    if (url.pathname === '/auth/v1/token') return send(200, session(JSON.parse(raw).refresh_token));
+    if (url.pathname === '/auth/v1/settings') return send(200, { external: {} });
+    if (url.pathname === '/rest/v1/match_history') return send(200, (await db.query('select id, mode, opponent, won, my_score, their_score, midpoints, played_at from match_history where user_id=$1', [userOf(req)])).rows);
     if (url.pathname === '/rest/v1/match_views') {
-      if (!url.searchParams.has('match_id')) return send(200, []); // looking for an unfinished match
-      const { rows } = await db.query('select mode, venue, deck, tabletop, numbers, view, opponent, deadline from match_views where match_id=$1 and user_id=$2',
+      const { rows } = await db.query(`select ${url.searchParams.get('select')} from match_views where match_id=$1 and user_id=$2`,
         [url.searchParams.get('match_id').slice(3), userOf(req)]);
       return send(200, rows);
     }
@@ -56,7 +63,12 @@ const api = createServer(async (req, res) => {
       await db.query('update profiles set name=$2, card_back=$3, deck=$4, avatar=$5, tabletop=$6, numbers=$7, flame=$8 where id=$1', [userOf(req), name, card_back, deck, avatar, tabletop, numbers, flame]);
       return send(200, []);
     }
-    if (url.pathname === '/functions/v1/match') return send(200, await handle(rpc, Math.random, { id: userOf(req), isGuest: true }, JSON.parse(raw)));
+    if (url.pathname === '/rest/v1/profiles') {
+      const id = url.searchParams.get('id')?.slice(3);
+      const { rows } = await db.query(`select ${url.searchParams.get('select')} from profiles where ${id ? 'id = $1' : '$1::text is null and ranked_wins + ranked_losses > 0'}`, [id ?? null]);
+      return send(200, id ? rows[0] : rows);
+    }
+    if (url.pathname === '/functions/v1/match') return send(200, await handle(rpc, Math.random, { id: userOf(req), isGuest: !emails[userOf(req)] }, JSON.parse(raw)));
     send(404, {});
   } catch (e) {
     if (!(e instanceof UserError)) console.error(e);
@@ -88,11 +100,43 @@ const click = (page, text) => page.evaluate((t) => {
 }, text);
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent).catch(() => '');
 
-let failed = true;
 try {
   const [a, b] = await Promise.all([player(), player()]);
+  const id = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('CapacitorStorage.midpoint.profile')).owner);
+  const see = (p, words, timeout = 9000) => p.waitForFunction((w) => document.body.textContent.includes(w), { timeout }, words).catch(() => { errors.push(`never saw "${words}"`); });
+  const balance = (p, n) => p.waitForSelector(`[aria-label="Balance ${n.toLocaleString('en')}"]`, { timeout: 8000 }).catch(async () => { errors.push(`balance should be ${n}, not ${await p.$eval('.balance', (e) => e.textContent).catch(() => 'hidden')}`); });
+  const shot = (p, name) => p.screenshot({ path: `${shots}/online-${name}.png` });
+  const reload = async (p) => { await p.reload(); await p.waitForSelector('h1'); };
+  const sql = (q, ...v) => db.query(q, v);
+  /** Every size a screen has to fit, with a picture of each. */
+  const fits = async (p, name) => {
+    for (const [size, width, height] of [['phone', 390, 844], ['small', 320, 568], ['sideways', 844, 390], ['desktop', 1366, 800]]) {
+      await p.setViewport({ width, height }); await sleep(250); await shot(p, `${name}-${size}`);
+      const wide = await p.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest('[aria-hidden]') && !e.matches('img[alt=""], main > div') && (r.right > innerWidth + 2 || r.left < -2); }).slice(0, 3).map((e) => `${e.tagName} ${e.textContent.slice(0, 30)}`));
+      if (wide.length) errors.push(`${name} does not fit ${size}: ${wide.join(' | ')}`);
+    }
+    await p.setViewport({ width: 390, height: 844 });
+  };
+
+  // The first daily reward makes a guest account.
+  for (const p of [a, b]) { await click(p, 'Rewards'); await click(p, 'Collect today'); await see(p, 'You got 500 coins'); }
+  await fits(a, 'rewards');
+  if (await click(a, 'Collect today')) errors.push('the daily reward could be collected twice');
+  await a.click('[aria-label=Back]'); await b.click('[aria-label=Back]');
+  await balance(a, 10_500);
+  await fits(a, 'home');
+  // Looks are locked until their level.
+  await click(a, 'Settings'); await a.waitForSelector('#name');
+  for (const [label, locked] of [['Ember', true], ['Classic', false], ['Tidewater', true], ['Ivory', false]])
+    if (await a.$eval(`[role=radio][aria-label="${label}"]`, (e) => e.disabled) !== locked) errors.push(`${label} should ${locked ? '' : 'not '}be locked at level 1`);
+  await a.$eval('[aria-label="Ember"]', (e) => e.scrollIntoView({ block: 'center' })); await shot(a, 'locked');
+  await a.click('[aria-label=Back]');
+  await sql('update profiles set coins = 11000000, xp = 10000');
+  await Promise.all([a, b].map(reload));
+  await Promise.all([a, b].map((p) => balance(p, 11_000_000)));
+
   const look = async (p, deck, table, numbers, flame, avatar, name) => {
-    await click(p, 'SETTINGS');
+    await click(p, 'Settings');
     await p.waitForSelector('[aria-label="Change avatar"]');
     await p.click('[aria-label="Change avatar"]');
     for (const label of [avatar, deck, table, numbers, flame]) await p.$eval(`[role=radio][aria-label="${label}"]`, (e) => e.click());
@@ -103,21 +147,24 @@ try {
   };
   await look(a, 'Ember', 'Hive', 'Crystal', 'Classic violet 3', 'Frostbound Queen', 'Hosty');
   await look(b, 'Celestial', 'Lotus', 'Cogwork', 'Classic green 2', 'Neon Jack', 'Joiner');
-  for (const p of [a, b]) await p.evaluate(() => { const k = 'CapacitorStorage.midpoint.profile'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), coins: 6_000_000 })); });
-  await Promise.all([a, b].map(async (p) => { await p.reload(); await p.waitForSelector('h1'); }));
-  await click(a, 'CHOOSE A TABLE'); await click(b, 'CHOOSE A TABLE');
-  await sleep(100);
-  await b.type('#code', '9'); // too short, so joining must stay disabled
-  if (await click(b, 'Find room')) errors.push('could join with a 1-digit code');
+  await sleep(300);
+
+  // B asks A to be friends, A accepts and invites B with one tap.
+  await click(a, 'Friends'); await click(b, 'Friends');
+  const friendCode = await (await a.waitForSelector('[data-code]')).evaluate((e) => e.textContent);
+  await b.type('[aria-label="Friend code"]', friendCode.toLowerCase()); await sleep(300);
+  await click(b, 'Add friend'); await see(b, 'Request sent to Hosty');
+  await a.click('[aria-label=Back]'); await click(a, 'Friends'); await see(a, 'Wants to be your friend');
+  await sleep(200); await click(a, 'Accept'); await see(a, 'Online'); await fits(a, 'friends');
+  await b.click('[aria-label=Back]');
+  await click(a, 'Invite'); await see(a, 'Pick a table to play Joiner');
   await a.click('[aria-label^="The Hive"]');
   const code = await (await a.waitForFunction(() => document.body.innerText.match(/\b\d{4}\b/)?.[0], { timeout: 8000 })).jsonValue();
-  await a.screenshot({ path: `${shots}/online-room.png` });
-  await b.$eval('#code', (e) => e.select());
-  await b.type('#code', code);
-  await click(b, 'Find room');
-  await b.waitForFunction(() => document.body.innerText.includes('Hosty invites you'), { timeout: 8000 });
-  await b.screenshot({ path: `${shots}/online-invite.png` });
-  await click(b, 'Pay and play');
+  await shot(a, 'room');
+  await see(b, 'Hosty invites you to The Hive', 18_000); await fits(b, 'banner');
+  await click(b, 'See room');
+  await see(b, 'Hosty invites you to'); await shot(b, 'invite');
+  await sleep(200); await click(b, 'Pay and play');
   await Promise.all([a, b].map((p) => p.waitForSelector('[data-track]', { timeout: 10000 })));
 
   // Both play with the host's cards at the host's table, and each sees the other's name and avatar.
@@ -155,7 +202,7 @@ try {
   }
   if (moves < 6) errors.push(`only ${moves} moves were played`);
   await sleep(4500);
-  const boards = await Promise.all([a, b].map((p) => p.$$eval('[data-slot]', (s) => s.map((x) => x.getAttribute('aria-label').replace(/\. (Play|Steal).*/, '')).join())));
+  const boards = await Promise.all([a, b].map((p) => p.$$eval('[data-slot]', (s) => s.map((x) => x.getAttribute('aria-label').replace(/\. (Play|Steal|Take).*/, '')).join())));
   if (boards[0] !== boards[1]) errors.push('the two players see different boards');
   const hands = await Promise.all([a, b].map((p) => p.evaluate(() => {
     const labels = (q) => [...document.querySelectorAll(q)].map((e) => e.getAttribute('aria-label')).join();
@@ -163,17 +210,67 @@ try {
   })));
   if (!hands[0].mine || hands[0].mine !== hands[1].theirs || hands[1].mine !== hands[0].theirs) errors.push('open hands are out of sync');
   await a.screenshot({ path: `${shots}/online-table.png` });
-  await click(b, 'LEAVE'); await sleep(100); await click(b, 'Resign');
-  await a.waitForFunction(() => document.querySelector('[role=dialog]')?.textContent.includes('YOU WIN'), { timeout: 8000 });
-  await b.waitForFunction(() => document.querySelector('[role=dialog]')?.textContent.includes('YOU LOSE'), { timeout: 8000 });
-  for (const [p, coins] of [[a, '11,000,000'], [b, '1,000,000']]) { await click(p, 'Leave table'); await sleep(300); if (!(await p.$(`[aria-label="Balance ${coins}"]`))) errors.push(`balance should be ${coins}`); }
-  failed = errors.length > 0;
-  console.log(`online: room ${code}, ${moves} moves, resignation seen by both`);
+  await a.click('[aria-label=Emotes]'); await sleep(100); await shot(a, 'emotes'); await click(a, 'Good luck');
+  await b.waitForFunction(() => document.querySelector('.area-them .said')?.textContent === 'Good luck', { timeout: 8000 }).catch(() => errors.push('the emote never arrived')); await shot(b, 'emote');
+  const leave = async (p) => { await click(p, 'LEAVE'); await sleep(100); await p.evaluate(() => [...document.querySelectorAll('[role=dialog] button')].find((x) => x.textContent === 'Leave').click()); };
+  const outcome = (p, words) => p.waitForFunction((w) => document.querySelector('[role=dialog]')?.textContent.includes(w), { timeout: 12000 }, words);
+  await leave(b);
+  await outcome(a, 'YOU WIN'); await outcome(b, 'YOU LOSE');
+  await sleep(1500); await fits(a, 'result');
+
+  // Rematch: one asks, the other accepts. Then A closes the game, which loses it.
+  await click(b, 'Rematch'); await see(a, 'Joiner wants a rematch'); await click(a, 'Accept rematch');
+  await Promise.all([a, b].map((p) => p.waitForFunction(() => !document.querySelector('[role=dialog]') && document.querySelector('[data-track]'), { timeout: 12000 })));
+  await reload(a);
+  await outcome(b, 'YOU WIN');
+  await balance(a, 11_000_000);
+  await sleep(300); await click(b, 'Leave table'); await balance(b, 11_000_000);
+
+  // These two don't need each other, so they run side by side.
+  let turns = 0;
+  const house = async () => {
+  // The House, for coins, on the server.
+  await click(b, 'Hard'); await click(b, 'BET5,000'); await b.waitForSelector('[data-track]', { timeout: 8000 });
+  for (const end = Date.now() + 50_000; Date.now() < end && !(await b.$('[role=dialog]'));) {
+    if (!/^Your turn/.test(await text(b, '[role=status]'))) { await sleep(100); continue; }
+    let played = false;
+    for (const card of await b.$$('[aria-label="Your hand"] button')) {
+      await card.evaluate((c) => { if (c.getAttribute('aria-pressed') !== 'true') c.click(); }).catch(() => {});
+      await sleep(40);
+      if ((played = await b.evaluate(() => { const s = document.querySelector('[data-slot]:not(:disabled)'); s?.click(); return !!s; }))) break;
+    }
+    if (!played) await click(b, 'TRADE ALL');
+    turns++; await sleep(400);
+  }
+  if (turns < 3 || !(await b.$('[role=dialog]'))) errors.push(`the House match stopped after ${turns} turns`);
+  await sleep(3500); await shot(b, 'house-result');
+  const beat = (await text(b, '[role=dialog]')).includes('YOU WIN');
+  const { coins } = (await sql('select coins::int from profiles where id = $1', await id(b))).rows[0];
+  if (beat ? coins < 11_005_000 : coins !== 10_995_000) errors.push(`${coins} coins after ${beat ? 'beating' : 'losing to'} the House`);
+  await click(b, 'Leave table'); await balance(b, coins);
+  };
+
+  const cup = async () => {
+  // A tournament against computer players.
+  await click(a, 'Tournament'); await fits(a, 'tournament'); await sleep(100); await click(a, 'Join for'); await see(a, 'seats taken');
+  await sql(`update tournaments set created_at = now() - interval '1 minute'`);
+  await see(a, 'Your match is starting'); await fits(a, 'bracket');
+  await a.waitForSelector('[data-track]', { timeout: 9000 }); await sleep(800);
+  await leave(a); await outcome(a, 'YOU LOSE'); await sleep(300); await click(a, 'See the bracket');
+  await see(a, 'won the tournament'); await shot(a, 'tournament-end'); await click(a, 'Done'); await balance(a, 10_998_000);
+
+  // A guest who registers keeps everything.
+  await a.click('.me'); await a.type('[type=email]', 'a@example.com'); await a.type('[aria-label=Password]', 'long-enough'); await click(a, 'Create account');
+  await see(a, 'Logged in as a@example.com'); await see(a, '10,998,000'); await see(a, 'Joiner'); await fits(a, 'profile');
+  await a.click('[aria-label=Back]'); await click(a, 'Ranks'); await see(a, 'Nobody has finished'); await fits(a, 'ranks');
+  };
+  for (const r of await Promise.allSettled([house(), cup()])) if (r.status === 'rejected') errors.push(r.reason.stack);
+  console.log(`online: room ${code}, ${moves} moves, ${turns} against the House`);
 } catch (e) {
-  errors.push(e.message);
+  errors.push(e.stack);
 }
 if (errors.length) console.log('PROBLEMS\n ', errors.join('\n  '));
 await browser.close();
 await web.close();
 api.close();
-process.exit(failed ? 1 : 0);
+process.exit(errors.length ? 1 : 0);

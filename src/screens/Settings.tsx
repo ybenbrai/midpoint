@@ -6,8 +6,9 @@ import { AVATARS, DECKS, DeckProvider, avatarSrc, deckOf } from '@/game/decks';
 import { COLUMNS, PALETTES, isLocked } from '@/game/flames';
 import { MATCH_TABLE, NUMBERS, markerFire, NumbersProvider, numbersFor } from '@/game/numbers';
 import { TABLES } from '@/game/tables';
+import { avatarOpensAt, opensAt } from '@/game/unlocks';
 import { PIECES } from '@/lib/pieces';
-import { CARD_BACKS, MATCH_DECK, statsOf, useProfile } from '@/store/profile';
+import { CARD_BACKS, MATCH_DECK, statsOf, useLevel, useProfile } from '@/store/profile';
 import { CardBack, CardFace } from '@/ui/Card';
 import { Fire } from '@/ui/Fire';
 import { Star } from '@/ui/Track';
@@ -16,10 +17,13 @@ import { Sheet } from '@/ui/Sheet';
 const SAMPLE: Card[] = [{ id: 1, rank: 7, suit: 0 }, { id: 2, rank: 12, suit: 3 }, { id: 3, rank: 0, suit: 0 }];
 
 export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) => void }) {
-  const { name, avatar, deck, tabletop, numbers, flame, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, history, update } = useProfile();
+  const { name, avatar, deck, tabletop, numbers, flame, cardBack, sound, music, piece, musicVolume, fire, vibration, tips, history, emotes, update } = useProfile();
   const [draft, setDraft] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const stats = statsOf(history);
+  const level = useLevel();
+  /** What is already in use stays available, whatever the level. */
+  const shut = (at: number, chosen: boolean) => !chosen && level < at;
   const saveName = () => {
     if (draft?.trim()) update({ name: draft.trim().slice(0, 20) });
     setDraft(null);
@@ -43,8 +47,9 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       {picking && (
         <div role="radiogroup" aria-label="Avatar" className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-8">
           {AVATARS.map((a) => (
-            <button key={a.id} role="radio" aria-checked={avatar === a.id} aria-label={a.name} className="avatar aspect-square" onClick={() => update({ avatar: a.id })}>
+            <button key={a.id} role="radio" aria-checked={avatar === a.id} aria-label={a.name} disabled={shut(avatarOpensAt(a.id), avatar === a.id)} className="avatar aspect-square" onClick={() => update({ avatar: a.id })}>
               <img src={a.src} alt="" loading="lazy" draggable={false} />
+              {shut(avatarOpensAt(a.id), avatar === a.id) && <Lock at={avatarOpensAt(a.id)} />}
             </button>
           ))}
         </div>
@@ -54,11 +59,11 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       <p className="-mt-1 mb-3 text-muted">Used against the House and in rooms you create. When you join someone else's room, you play with their cards and numbers. Online, the venue decides the table.</p>
       <div role="radiogroup" aria-label="Cards" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {DECKS.map((d) => (
-          <button key={d.id} role="radio" aria-checked={deck === d.id} aria-label={d.name} className="deck-option" onClick={() => update({ deck: d.id })}>
+          <button key={d.id} role="radio" aria-checked={deck === d.id} aria-label={d.name} disabled={shut(opensAt('deck', d.id), deck === d.id)} className="deck-option" onClick={() => update({ deck: d.id })}>
             <DeckProvider value={d.id}>
               <span className="deck-fan">{SAMPLE.map((c) => <span key={c.id}><CardFace card={c} /></span>)}</span>
             </DeckProvider>
-            <span className="font-medium">{d.name}</span>
+            <span className="font-medium">{d.name}</span>{shut(opensAt('deck', d.id), deck === d.id) && <Lock at={opensAt('deck', d.id)} />}
           </button>
         ))}
       </div>
@@ -66,9 +71,9 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       <Heading>Table</Heading>
       <div role="radiogroup" aria-label="Table" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {TABLES.map((d) => (
-          <button key={d.id} role="radio" aria-checked={tabletop === d.id} aria-label={d.name} className="deck-option table-option" onClick={() => update({ tabletop: d.id })}>
+          <button key={d.id} role="radio" aria-checked={tabletop === d.id} aria-label={d.name} disabled={shut(opensAt('table', d.id), tabletop === d.id)} className="deck-option table-option" onClick={() => update({ tabletop: d.id })}>
             <img src={d.small} alt="" loading="lazy" draggable={false} />
-            <span className="font-medium">{d.name}</span>
+            <span className="font-medium">{d.name}</span>{shut(opensAt('table', d.id), tabletop === d.id) && <Lock at={opensAt('table', d.id)} />}
           </button>
         ))}
       </div>
@@ -76,11 +81,11 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       <Heading>Numbers</Heading>
       <div role="radiogroup" aria-label="Numbers" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[{ id: MATCH_TABLE, name: 'Match table' }, ...NUMBERS].map((n) => (
-          <button key={n.id} role="radio" aria-checked={numbers === n.id} aria-label={n.name} className="deck-option" onClick={() => update({ numbers: n.id })}>
+          <button key={n.id} role="radio" aria-checked={numbers === n.id} aria-label={n.name} disabled={shut(opensAt('numbers', n.id), numbers === n.id)} className="deck-option" onClick={() => update({ numbers: n.id })}>
             <NumbersProvider value={numbersFor(n.id, tabletop)}>
               <span className="number-row">{[1, 7, 13].map((rank) => <span key={rank} className="slot"><Star rank={rank} lit={false} /></span>)}</span>
             </NumbersProvider>
-            <span className="font-medium">{n.name}</span>
+            <span className="font-medium">{n.name}</span>{shut(opensAt('numbers', n.id), numbers === n.id) && <Lock at={opensAt('numbers', n.id)} />}
           </button>
         ))}
       </div>
@@ -132,6 +137,8 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       <Switch label="Live fire" note="Turn off for a steady glow on slower devices" on={fire} onChange={(v) => update({ fire: v })} />
       {canVibrate && <Switch label="Vibration" on={vibration} onChange={(v) => update({ vibration: v })} />}
 
+      <Switch label="Emotes" note="Show the short reactions other players send" on={emotes} onChange={(v) => update({ emotes: v })} />
+
       <Heading>Help and information</Heading>
       <div className="-ml-3 flex flex-wrap">
         {tips.length > 0 && <button className="btn-quiet" onClick={() => update({ tips: [] })}>Show the first-match tips again</button>}
@@ -144,18 +151,20 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
 }
 
 function FlamePalette({ flame, onPick }: { flame: string; onPick: (color: string) => void }) {
+  const level = useLevel();
   const [open, setOpen] = useState(() => PALETTES.find((p) => p.swatches.some((s) => s.color === flame)) ?? PALETTES[0]!);
   return (
     <>
       <div role="tablist" aria-label="Palettes" className="palette-tabs mb-3">
         {PALETTES.map((p) => <button key={p.id} role="tab" aria-selected={p === open} onClick={() => setOpen(p)}>{p.name}</button>)}
       </div>
+      {level < opensAt('flames', open.id) && <p className="mb-3 text-glow">Opens at level {opensAt('flames', open.id)}</p>}
       <div role="radiogroup" aria-label="Flame colour" className="palette" style={{ gridTemplateColumns: `repeat(${COLUMNS}, 1fr)` }}>
         {open.swatches.map((s) => {
-          const locked = isLocked(open, s);
+          const locked = isLocked(open, s) || (level < opensAt('flames', open.id) && s.color !== flame);
           return (
             <button
-              key={s.name} role="radio" aria-checked={s.color === flame} aria-label={locked ? `${s.name}, premium` : s.name} disabled={locked}
+              key={s.name} role="radio" aria-checked={s.color === flame} aria-label={locked ? `${s.name}, locked` : s.name} disabled={locked}
               className="swatch" style={{ background: s.color }} onClick={() => onPick(s.color)}
             >
               {locked && <svg viewBox="0 0 16 16" width="14" fill="#fff" aria-hidden><path d="M4 7V5a4 4 0 0 1 8 0v2h1v7H3V7Zm2 0h4V5a2 2 0 0 0-4 0Z" /></svg>}
@@ -167,6 +176,7 @@ function FlamePalette({ flame, onPick }: { flame: string; onPick: (color: string
   );
 }
 
+const Lock = ({ at }: { at: number }) => <span className="needs">Level {at}</span>;
 const Heading = ({ children }: { children: ReactNode }) => <h2 className="mt-8 mb-3 text-xl font-medium">{children}</h2>;
 
 function Switch({ label, note, on, onChange }: { label: string; note?: string; on: boolean; onChange: (on: boolean) => void }) {

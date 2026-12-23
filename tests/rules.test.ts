@@ -69,7 +69,7 @@ describe('Jokers', () => {
   it('score in any open slot and can be stolen next turn for 0 points', () => {
     let s = play(game({ board: board(6, 8) }), 0, 0, 7);
     expect(s.scores).toEqual([7, 0]);
-    expect(s.stealable).toBe(6);
+    expect(s.stealable).toEqual([6]);
     s = play(s, 1, 7);
     expect(s.scores).toEqual([7, 0]);
     expect(s.board[6]!.card.rank).toBe(7);
@@ -120,10 +120,26 @@ describe('swap and discard', () => {
     expect(n.scores).toEqual([0, 0]);
     expect(() => applyAction(n, 0, { type: 'swap', cardId: n.hands[0][1]!.id }, Math.random)).toThrow(IllegalMove);
   });
-  it('nobody can steal their own Joker', () => {
-    let s = play(game(), 0, 0, 7);
+  it('you can take your own Joker back if the opponent passed it up, but only on your next turn', () => {
+    let s = play(game({ deck: Array.from({ length: 16 }, () => card(5)) }), 0, 0, 7);
     s = applyAction(s, 1, { type: 'discard' }, Math.random);
-    expect(() => play(s, 0, 7)).toThrow(IllegalMove);
+    expect(s.stealable).toEqual([6]);
+    const back = play(s, 0, 7);
+    expect(back.last!.type).toBe('steal');
+    expect(back.steals).toEqual([0, 0]); // not a theft
+    expect(back.hands[0].some((c) => c.rank === 0)).toBe(true);
+    expect(back.stealable).toEqual([]);
+    s = applyAction(s, 0, { type: 'discard' }, Math.random);
+    expect(s.stealable).toEqual([]);
+  });
+  it('both players can have a Joker open at once', () => {
+    const joker = { id: 900, rank: 0, suit: 1 as const };
+    let s = play(game({ deck: Array.from({ length: 16 }, () => card(5)) }), 0, 0, 7);
+    s = { ...s, hands: [s.hands[0], [joker, ...s.hands[1].slice(1)]] };
+    s = applyAction(s, 1, { type: 'play', cardId: 900, slot: 10 }, Math.random);
+    expect([...s.stealable].sort()).toEqual([10, 6]);
+    s = applyAction(s, 0, { type: 'discard' }, Math.random);
+    expect(s.stealable).toEqual([10]); // yours has had both chances, theirs has one left
   });
   it('swap needs a point to spend', () => {
     const s = game();

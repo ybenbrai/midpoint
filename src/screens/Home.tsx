@@ -1,59 +1,100 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import type { Difficulty } from '@/game/ai';
-import type { Screen } from '@/App';
+import { useState, type ReactNode } from 'react';
+import { HOUSE_BET, levelAt, venueOf, xpAt, type Difficulty } from '@engine';
+import type { Invite, Screen } from '@/App';
+import { avatarSrc } from '@/game/decks';
 import { supabase } from '@/lib/backend';
-import { useTable } from '@/store/game';
-import { HOUSE_BET, useProfile } from '@/store/profile';
-import { Coin, Frame, Logo, NeonButton, Spark } from '@/ui/Hud';
+import { useProfile } from '@/store/profile';
+import { Coin, Frame, Logo, NeonButton, Spark, brief } from '@/ui/Hud';
+import { Bar, Icon } from '@/ui/Progress';
+import { rewardsWaiting } from './Rewards';
 
 const TIERS: { id: Difficulty; name: string }[] = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
 const RIVALS: { id: 'room' | 'ranked'; name: string }[] = [{ id: 'room', name: 'Private room' }, { id: 'ranked', name: 'Ranked' }];
 
-export function Home({ go, playHouse, resume }: { go: (s: Screen) => void; playHouse: () => void; resume: () => void }) {
-  const { difficulty, update, name, account, coins, topUp } = useProfile();
+export function Home({ go, playHouse, practice, openRoom }: {
+  go: (s: Screen) => void; playHouse: () => Promise<void>; practice: () => void; openRoom: (invite: Invite) => void;
+}) {
+  const { difficulty, update, coins, wallet } = useProfile();
   const [rival, setRival] = useState<'room' | 'ranked'>('room');
-  const { unfinished, checkOnline } = useTable();
-  useEffect(() => { void checkOnline(); }, [checkOnline, account]);
-  // With everything riding on an unfinished match, that match comes first.
-  useEffect(() => { if (!unfinished) topUp(); }, [unfinished, topUp]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try { await playHouse(); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  const invite = wallet?.social.invites[0];
+  const asking = wallet?.social.friends.filter((f) => f.state === 'asks').length ?? 0;
+  const bet = supabase ? HOUSE_BET[difficulty] : 0;
   return (
     <main className="backdrop screen flex flex-col overflow-y-auto">
-      <header className="flex items-center justify-between gap-3">
-        <Logo />
-        <div className="balance" aria-label={`Balance ${coins.toLocaleString()}`}><Coin />{coins.toLocaleString()}</div>
+      <header className="top">
+        <Me onClick={() => go('profile')} />
+        <div className="top-logo"><Logo /></div>
+        {supabase && <div className="balance" aria-label={`Balance ${coins.toLocaleString()}`}><Coin />{coins < 1e7 ? coins.toLocaleString() : brief(coins)}</div>}
       </header>
 
-      {unfinished && <button className="btn-main mx-auto mt-3" onClick={resume}>Continue your {'online' in unfinished ? 'online match' : 'match'}</button>}
+      {invite && (
+        <div className="banner" role="status">
+          <span className="min-w-0 flex-1">{invite.from} invites you to {venueOf(invite.venue).name}</span>
+          <button className="btn-main" onClick={() => openRoom({ code: invite.code })}>See room</button>
+        </div>
+      )}
 
       <div className="my-auto py-2 sm:py-4">
         <h1 className="title">CHOOSE YOUR BET</h1>
         <div className="bets">
           <Bet
-            art="coins-stack" versus="HOUSE" about="Challenge the dealer" bet={HOUSE_BET[difficulty]} onBet={playHouse}
+            art="coins-stack" versus="HOUSE" about={busy ? 'Dealing the cards' : coins < bet ? 'Not enough coins for this level' : 'Challenge the dealer'}
             choice={<Choice label="House difficulty" options={TIERS} value={difficulty} onChange={(id) => update({ difficulty: id })} />}
-          />
+          >
+            {supabase ? (
+              <NeonButton onClick={start} disabled={busy || coins < bet} aria-label={`Bet ${bet.toLocaleString()} against house`}>BET<Coin />{bet.toLocaleString()}</NeonButton>
+            ) : <NeonButton onClick={practice}>PLAY</NeonButton>}
+          </Bet>
           <Bet
-            art="coins-pile" versus="PLAYER" about="Challenge another player" onBet={() => go(rival)}
+            art="coins-pile" versus="PLAYER" about="Challenge another player"
             choice={<Choice label="Match type" options={RIVALS} value={rival} onChange={setRival} />}
-          />
+          ><NeonButton onClick={() => go(rival)}>CHOOSE A TABLE</NeonButton></Bet>
         </div>
+        {error && (
+          <p role="alert" className="mt-4 text-center"><span className="text-crimson">{error}</span> <button className="btn-quiet !text-ivory underline" onClick={practice}>Practice without coins</button></p>
+        )}
       </div>
 
-      <nav className="flex flex-wrap justify-end gap-x-3 gap-y-1">
-        <button className="link min-w-0" onClick={() => go('profile')}><span className="truncate">{name}{account && ` ${account.elo}`}</span></button>
-        {supabase && !account && <button className="link" onClick={() => go('profile')}>LOG IN</button>}
-        <button className="link" onClick={() => go('settings')}>SETTINGS</button>
-        <button className="link" onClick={() => go('leaderboard')}>LEADERBOARD</button>
-        <button className="link" onClick={() => go('rules')}>HOW TO PLAY</button>
+      <nav className="dock" aria-label="Menu">
+        <Item icon="gift" name="Rewards" badge={supabase ? rewardsWaiting(wallet) : 0} onClick={() => go('rewards')} />
+        <Item icon="friends" name="Friends" badge={asking} onClick={() => go('friends')} />
+        <Item icon="cup" name="Tournament" onClick={() => go('tournament')} />
+        <Item icon="ranks" name="Ranks" onClick={() => go('leaderboard')} />
+        <Item icon="book" name="Rules" onClick={() => go('rules')} />
+        <Item icon="gear" name="Settings" onClick={() => go('settings')} />
       </nav>
     </main>
   );
 }
 
-function Bet({ art, versus, about, bet, choice, onBet }: {
-  art: string; versus: string; about: string; bet?: number; choice: ReactNode; onBet: () => void;
-}) {
-  const short = bet !== undefined && useProfile.getState().coins < bet;
+function Me({ onClick }: { onClick: () => void }) {
+  const { name, avatar, xp } = useProfile();
+  const level = levelAt(xp);
+  return (
+    <button className="me" onClick={onClick} aria-label={`Profile: ${name}, level ${level}`}>
+      <img src={avatarSrc(avatar)} alt="" draggable={false} />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{name}</span>
+        {supabase && <><span className="block text-xs text-muted">Level {level}</span><Bar value={(xp - xpAt(level)) / (xpAt(level + 1) - xpAt(level))} /></>}
+      </span>
+    </button>
+  );
+}
+
+const Item = ({ icon, name, badge = 0, onClick }: { icon: Parameters<typeof Icon>[0]['name']; name: string; badge?: number; onClick: () => void }) => (
+  <button onClick={onClick} aria-label={badge ? `${name}, ${badge} waiting` : name}>
+    <Icon name={icon} />{name}{badge > 0 && <b className="badge" aria-hidden>{badge}</b>}
+  </button>
+);
+
+function Bet({ art, versus, about, choice, children }: { art: string; versus: string; about: string; choice: ReactNode; children: ReactNode }) {
   return (
     <Frame className="bet">
       <svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid slice" className="bet-lines" fill="none" stroke="#b99a4a" strokeWidth=".5" aria-hidden>
@@ -61,11 +102,9 @@ function Bet({ art, versus, about, bet, choice, onBet }: {
       </svg>
       <img src={`/art/${art}.webp`} alt="" draggable={false} className="bet-art" />
       <h2 className="versus"><Spark className="h-3 w-3" /><span><small>VS</small> {versus}</span><Spark className="h-3 w-3" /></h2>
-      <p className="bet-about">{short ? 'Not enough coins for this level' : about}</p>
+      <p className="bet-about">{about}</p>
       {choice}
-      {bet === undefined ? <NeonButton onClick={onBet}>CHOOSE A TABLE</NeonButton> : (
-        <NeonButton onClick={onBet} disabled={short} aria-label={`Bet ${bet.toLocaleString()} against ${versus.toLowerCase()}`}>BET<Coin />{bet.toLocaleString()}</NeonButton>
-      )}
+      {children}
     </Frame>
   );
 }

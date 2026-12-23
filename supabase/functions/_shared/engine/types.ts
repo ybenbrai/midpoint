@@ -40,9 +40,10 @@ interface Shared {
   board: (Placed | null)[];
   scores: [number, number];
   midpoints: [number, number];
+  steals: [number, number];
   turn: Player;
-  /** Slot of a Joker the player on turn may steal right now. */
-  stealable: number | null;
+  /** Slots of Jokers that the matching card can take. The opponent gets the first chance, then whoever played it. */
+  stealable: number[];
   /** Cards drawn by trading this turn. They cannot be traded again until the next turn. */
   justTraded: number[];
   over: boolean;

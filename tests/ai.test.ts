@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyAction, createGame, viewFor, type Rng } from '@engine';
-import { chooseAction, type Difficulty } from '@/game/ai';
+import { chooseAction, type Difficulty } from '@engine';
 
 function seeded(seed: number): Rng {
   return () => {

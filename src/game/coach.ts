@@ -3,6 +3,7 @@ import { JOKER, other, scorePlacement, targetsFor, type Card, type PlayerView } 
 /** Short lessons for a player's first matches. Each is shown until the moment it describes has passed. */
 export const TIPS = {
   steal: 'Steal that Joker with the matching card',
+  back: 'Nobody stole your Joker. Take it back with the matching card',
   midpoint: '7 points! A card of yours fits right between two',
   place: 'Tap the glowing slot, or drag the card',
   joker: 'A Joker fits any open slot. Tap one',
@@ -15,7 +16,9 @@ export function tipFor(view: PlayerView, held: Card | null, seen: readonly strin
   if (view.over || view.turn !== view.you) return null;
   const fresh = (tip: Tip, when: boolean) => when && !seen.includes(tip);
   const fits = held ? targetsFor(view, held).length > 0 : false;
-  if (fresh('steal', view.stealable !== null && view.hand.some((c) => c.rank === view.stealable! + 1))) return 'steal';
+  const jokers = view.stealable.filter((i) => view.hand.some((c) => c.rank === i + 1));
+  if (fresh('steal', jokers.some((i) => view.board[i]?.by !== view.you))) return 'steal';
+  if (fresh('back', jokers.some((i) => view.board[i]?.by === view.you))) return 'back';
   if (fresh('joker', fits && held!.rank === JOKER)) return 'joker';
   if (fresh('place', fits && held!.rank !== JOKER)) return 'place';
   if (held) return null;
