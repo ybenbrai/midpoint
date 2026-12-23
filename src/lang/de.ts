@@ -297,6 +297,7 @@ export default {
   'Ticking and curious': 'Tickend und neugierig',
   'Today\'s missions': 'Heutige Missionen',
   'Too many emails sent. Try again in an hour.': 'Zu viele E-Mails gesendet. Versuche es in einer Stunde.',
+  'Admin accounts can\'t be deleted from the game.': 'Admin-Konten können nicht im Spiel gelöscht werden.',
   'Too many tries. Wait a few minutes.': 'Zu viele Versuche. Warte ein paar Minuten.',
   'Tournament': 'Turnier',
   'Tournament not found.': 'Turnier nicht gefunden.',

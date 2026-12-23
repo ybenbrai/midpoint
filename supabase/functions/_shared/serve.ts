@@ -11,8 +11,15 @@ const cors = {
 };
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers: cors });
 
+/** True if the account asks for a code from a phone at login and this login skipped it. Only for tokens that were already checked. */
+export function skippedCode(token: string, factors: { status: string }[] = []): boolean {
+  if (!factors.some((f) => f.status === 'verified')) return false;
+  const claims = JSON.parse(atob(token.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')));
+  return claims.aal !== 'aal2';
+}
+
 /** Answers signed-in requests. Errors the player can do something about are passed on, anything else is only logged. */
-export function serve(answer: (rpc: Rpc, user: { id: string; isGuest: boolean }, body: any, admin: SupabaseClient) => Promise<unknown>) {
+export function serve(answer: (rpc: Rpc, user: { id: string; isGuest: boolean; needsCode: boolean }, body: any, admin: SupabaseClient) => Promise<unknown>) {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const rpc: Rpc = async (name, args) => {
     const { data, error } = await admin.rpc(name, args);
@@ -25,7 +32,12 @@ export function serve(answer: (rpc: Rpc, user: { id: string; isGuest: boolean },
       const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
       const { data } = await admin.auth.getUser(token);
       if (!data.user) return reply(401, { error: 'Please sign in again.' });
-      return reply(200, await answer(rpc, { id: data.user.id, isGuest: data.user.is_anonymous ?? false }, await request.json(), admin));
+      const text = await request.text();
+      if (text.length > 10_000) return reply(413, { error: 'Unknown request.' });
+      let body: unknown;
+      try { body = JSON.parse(text); } catch { body = null; }
+      if (body === null || typeof body !== 'object') return reply(400, { error: 'Unknown request.' });
+      return reply(200, await answer(rpc, { id: data.user.id, isGuest: data.user.is_anonymous ?? false, needsCode: skippedCode(token, data.user.factors) }, body, admin));
     } catch (e) {
       if (e instanceof UserError) return reply(400, { error: e.message });
       console.error(e);

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { handleAdmin, type AdminRequest } from '../supabase/functions/_shared/admin.ts';
+import { skippedCode } from '../supabase/functions/_shared/serve.ts';
 import { handle, type Rpc } from '../supabase/functions/_shared/service.ts';
 
 const db = new PGlite();
@@ -39,6 +40,14 @@ describe('who gets in', () => {
       `select ad_is_admin('${ANN}')`, 'select ad_overview(7)', `select ad_players('', '', 0)`, `select mp_gift('${ANN}', gen_random_uuid())`, `update profiles set banned_at = null where id = '${ANN}'`])
       for (const role of ['anon', 'authenticated'] as const) await expect(as(role, ANN, sql), `${role}: ${sql}`).rejects.toThrow('permission denied');
   });
+});
+
+it('notices a login that skipped the code from the phone', () => {
+  const token = (aal: string) => `x.${Buffer.from(JSON.stringify({ aal, name: 'ÿþ?>' })).toString('base64url')}.x`;
+  expect(skippedCode(token('aal1'))).toBe(false);
+  expect(skippedCode(token('aal1'), [{ status: 'unverified' }])).toBe(false);
+  expect(skippedCode(token('aal1'), [{ status: 'verified' }])).toBe(true);
+  expect(skippedCode(token('aal2'), [{ status: 'verified' }])).toBe(false);
 });
 
 describe('visits and time', () => {

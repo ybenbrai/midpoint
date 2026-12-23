@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { handle, type MatchRequest, type Rpc } from '../supabase/functions/_shared/service.ts';
+import { closeAccount, gate, handle, type MatchRequest, type Rpc } from '../supabase/functions/_shared/service.ts';
 import type { PlayerView } from '@engine';
 import { chooseAction, levelAt, missionsFor, rankAt, today, xpAt, TOURNAMENT } from '@engine';
 
@@ -422,5 +422,45 @@ describe('tournaments', () => {
     await db.query(`update matches set deadline = now() - interval '1 minute' where id = $1`, [matchId]);
     const t = await send(C, { op: 'tour', id });
     expect([t.status, t.matchId]).toEqual(['done', null]);
+  });
+});
+
+describe('protection', () => {
+  it('slows down anyone guessing codes, and only them', async () => {
+    for (let i = 0; i < 12; i++) await gate(rpc, C, 'find');
+    await expect(gate(rpc, C, 'join')).rejects.toThrow('Too many tries');
+    await gate(rpc, C, 'act'); await gate(rpc, D, 'find');
+    await db.query(`update limits set minute = minute - interval '1 minute'`);
+    await gate(rpc, C, 'join');
+    await gate(rpc, C, 'constructor');
+    await expect(asUser(C, 'delete from limits')).rejects.toThrow('permission denied');
+    await expect(asUser(C, `select mp_gate('${C}', 'code', 9999)`)).rejects.toThrow('permission denied');
+  });
+  it('refuses made-up House levels', async () => {
+    for (const level of ['constructor', 'toString', '__proto__', '', 5]) await expect(send(C, { op: 'house', level } as any), String(level)).rejects.toThrow('Unknown level');
+  });
+  it('gives new tables and functions to nobody', async () => {
+    await db.exec('create table public.fresh (x int); create function public.fresh_fn() returns int language sql as $$ select 1 $$;');
+    await expect(asUser(C, 'select * from fresh')).rejects.toThrow('permission denied');
+    await expect(asUser(C, 'select fresh_fn()')).rejects.toThrow('permission denied');
+    await db.exec('drop table public.fresh; drop function public.fresh_fn();');
+  });
+  it('pays the opponent when someone deletes their account in the middle of a match, and leaves nothing behind', async () => {
+    const [E, F] = ['00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-00000000000f'];
+    for (const [id, name] of [[E, 'Eve'], [F, 'Finn']]) await db.query('insert into auth.users values ($1, $2)', [id, JSON.stringify({ name })]);
+    const coins = async () => Number((await db.query<{ coins: string }>('select coins from profiles where id = $1', [F])).rows[0]!.coins);
+    const before = await coins();
+    const { code, id } = await send(E!, { op: 'create' });
+    await send(F!, { op: 'join', code });
+    const { rows: [m] } = await db.query<{ bet: string }>('select bet from matches where id = $1', [id]);
+    expect(await coins()).toBe(before - Number(m!.bet));
+    expect(await closeAccount(rpc, Math.random, { id: E!, isGuest: false })).toBe(true);
+    expect((await db.query<any>('select status, winner from matches where id = $1', [id])).rows[0]).toEqual({ status: 'finished', winner: 1 });
+    expect(await coins()).toBeGreaterThanOrEqual(before + Number(m!.bet));
+    await db.query('delete from auth.users where id = $1', [E]);
+    for (const [table, column] of [['profiles', 'id'], ['matches', 'p0'], ['match_views', 'user_id'], ['match_history', 'user_id'], ['limits', 'user_id']])
+      expect((await db.query(`select 1 from ${table} where ${column} = $1`, [E])).rows, table).toHaveLength(0);
+    await db.query('insert into admins values ($1)', [F]);
+    await expect(closeAccount(rpc, Math.random, { id: F!, isGuest: false })).rejects.toThrow('Admin accounts');
   });
 });

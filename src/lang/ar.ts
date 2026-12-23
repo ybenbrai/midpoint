@@ -297,6 +297,7 @@ export default {
   'Ticking and curious': 'تكتكة وفضول',
   'Today\'s missions': 'مهام اليوم',
   'Too many emails sent. Try again in an hour.': 'أُرسلت رسائل كثيرة. حاول بعد ساعة.',
+  'Admin accounts can\'t be deleted from the game.': 'لا يمكن حذف حسابات المشرفين من داخل اللعبة.',
   'Too many tries. Wait a few minutes.': 'محاولات كثيرة. انتظر بضع دقائق.',
   'Tournament': 'البطولة',
   'Tournament not found.': 'البطولة غير موجودة.',

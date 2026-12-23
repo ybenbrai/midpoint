@@ -92,6 +92,32 @@ function letHousePlay(state: GameState, level: Difficulty, rng: Rng): GameState[
   return steps;
 }
 
+/** Calls a minute. Room and friend codes are short, so guessing them has to be slow. */
+const LIMITS: Record<string, [kind: string, max: number]> = { find: ['code', 12], join: ['code', 12], befriend: ['code', 12], house: ['start', 20], create: ['start', 20], tour_join: ['start', 20] };
+/** Stops anyone who sends far more requests than the game does. */
+export async function gate(rpc: Rpc, userId: string, op: unknown): Promise<void> {
+  const own = Object.hasOwn(LIMITS, String(op)) ? LIMITS[String(op)] : undefined;
+  for (const [kind, max] of [['all', 240] as const, ...(own ? [own] : [])]) {
+    if ((await rpc('mp_gate', { p_uid: userId, p_kind: kind, p_max: max })) === false) throw new UserError('Too many tries. Wait a few minutes.');
+  }
+}
+
+/** Gets a player out of everything before their account goes, so opponents win and nobody's bet disappears. True if someone was still playing them. */
+export async function closeAccount(rpc: Rpc, rng: Rng, user: User): Promise<boolean> {
+  if (await rpc('ad_is_admin', { p_uid: user.id })) throw new UserError('Admin accounts can\'t be deleted from the game.');
+  let playing = false;
+  // Again if the opponent moved at the same moment.
+  for (let i = 0; i < 3; i++) {
+    const active: string[] = await rpc('mp_active', { p_uid: user.id });
+    if (active.length === 0) break;
+    for (const id of active) playing ||= (await rpc('mp_load', { p_id: id })).p1 !== null;
+    await handle(rpc, rng, user, { op: 'abandon' });
+  }
+  await handle(rpc, rng, user, { op: 'cancel' });
+  await handle(rpc, rng, user, { op: 'tour_leave' });
+  return playing;
+}
+
 export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest): Promise<Record<string, unknown>> {
   const start = async (id: string, bet: number): Promise<string> => {
     const state = createGame(rng);
@@ -225,7 +251,7 @@ export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest):
     }
 
     case 'house': {
-      const bet = HOUSE_BET[req.level];
+      const bet = Object.hasOwn(HOUSE_BET, String(req.level)) ? HOUSE_BET[req.level] : 0;
       if (!bet) throw new UserError('Unknown level.');
       await abandon();
       const opened = await openSolo({ mode: 'house', p0: user.id, bet, bot: { name: `The House (${req.level})`, avatar: 'house', cardBack: 'house', bot: true } }, req.level);

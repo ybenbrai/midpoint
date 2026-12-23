@@ -67,6 +67,15 @@ try {
   await click(a, 'Events'); await click(a, 'New event'); await click(a, 'Gift for everyone'); await shot(a, 'event-form'); await click(a, 'Save event'); await see(a, 'Gift of 5,000'); await see(a, 'running'); await shot(a, 'events');
   await click(a, 'Log'); await see(a, 'Saved event'); await see(a, 'Gave 2,500 coins');
 
+  // The code from a phone: a wrong one is refused, and the password alone no longer opens the panel.
+  await click(a, 'Security'); await click(a, 'Set up'); await see(a, 'Scan this'); await shot(a, 'security');
+  const typeCode = async (p, code, button) => { await p.waitForSelector('[autocomplete=one-time-code]'); await p.type('[autocomplete=one-time-code]', code); await click(p, button); };
+  await typeCode(a, '999999', 'Turn on'); await see(a, 'That code isn'); await typeCode(a, '123456', 'Turn on'); await see(a, 'On. Logging in');
+  const b = await open('admin.html'); await login(b, 'player0@example.com'); await see(b, 'Code from your phone'); await shot(b, 'code');
+  if (await b.evaluate(() => document.body.textContent.includes('Online now'))) errors.push('the panel opened without the code');
+  await typeCode(b, '123456', 'Continue'); await see(b, 'Online now');
+  await click(a, 'Security'); await click(a, 'Turn off'); await see(a, 'Off. Anyone');
+
   // The player sees the event and collects the gift once.
   await click(player, 'Rewards'); await click(player, 'Collect today'); await see(player, 'You got 500 coins'); await see(player, 'A gift for you');
   await player.setViewport({ width: 390, height: 844 }); await sleep(200); await player.screenshot({ path: `${shots}/event-rewards.png` });

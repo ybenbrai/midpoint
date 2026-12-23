@@ -7,8 +7,9 @@ import { Dashboard, type Overview } from './Dashboard';
 import { Events } from './Events';
 import { Log, Matches, Reports } from './Lists';
 import { Player, Players } from './Players';
+import { Code, Security } from './Security';
 
-const PAGES = ['Dashboard', 'Players', 'Matches', 'Events', 'Reports', 'Log'] as const;
+const PAGES = ['Dashboard', 'Players', 'Matches', 'Events', 'Reports', 'Log', 'Security'] as const;
 
 export function Admin() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -18,8 +19,16 @@ export function Admin() {
     const { data } = supabase.auth.onAuthStateChange((_, s) => setSession(s));
     return () => data.subscription.unsubscribe();
   }, []);
-  if (session === undefined) return null;
-  return <main className="admin">{!supabase ? <p className="py-20 text-center">This build has no server.</p> : session && !session.user.is_anonymous ? <Panel email={session.user.email ?? ''} /> : <Login />}</main>;
+  // Accounts that asked for it need a code from their phone after the password.
+  const [needsCode, setNeedsCode] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!session) return setNeedsCode(null);
+    let live = true;
+    void supabase!.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (live) setNeedsCode(!!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2'); });
+    return () => { live = false; };
+  }, [session]);
+  if (session === undefined || (session && needsCode === null)) return null;
+  return <main className="admin">{!supabase ? <p className="py-20 text-center">This build has no server.</p> : session && !session.user.is_anonymous ? needsCode ? <Code /> : <Panel email={session.user.email ?? ''} /> : <Login />}</main>;
 }
 
 function Login() {
@@ -66,6 +75,7 @@ function Panel({ email }: { email: string }) {
       {page === 'Events' && <Events />}
       {page === 'Reports' && <Reports onOpen={open} onChange={overview.reload} />}
       {page === 'Log' && <Log />}
+      {page === 'Security' && <Security />}
     </>
   );
 }

@@ -8,7 +8,14 @@ const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 const { version } = JSON.parse(readFileSync(path('./package.json'), 'utf8')) as { version: string };
 
+// The website's protection headers, used here too so the browser tests run under them. The tests bring their own server.
+const headers = Object.fromEntries(readFileSync(path('./public/_headers'), 'utf8').split('\n').filter((l) => /^ +\S+: /.test(l)).map((l) => {
+  const [name, ...value] = l.trim().split(': ');
+  return [name!, value.join(': ').replace('connect-src', 'connect-src http://localhost:* ws://localhost:*')];
+}));
+
 export default defineConfig({
+  preview: { headers },
   define: { __VERSION__: JSON.stringify(version) },
   plugins: [react(), tailwindcss()],
   resolve: {

@@ -170,7 +170,9 @@ try {
   const house = async () => {
   // The House, for coins, on the server.
   await click(b, 'Hard'); await click(b, 'BET5,000'); await b.waitForSelector('[data-track]', { timeout: 8000 });
-  for (const end = Date.now() + 50_000; Date.now() < end && !(await b.$('[role=dialog]'));) {
+  for (const end = Date.now() + 50_000; Date.now() < end && !(await text(b, '[role=dialog]')).includes('Leave table');) {
+    // A full tie: play on in Sudden Death.
+    if (await click(b, 'Play on')) { await sleep(600); continue; }
     if (!/^Your turn/.test(await text(b, '[role=status]'))) { await sleep(100); continue; }
     let played = false;
     for (const card of await b.$$('[aria-label="Your hand"] button')) {
