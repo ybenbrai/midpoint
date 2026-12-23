@@ -77,6 +77,9 @@ export const sfx = {
     tone(622, 0, 0.3, 0.09, 'sawtooth', 311);
     tone(233, 0.2, 0.5, 0.11, 'sawtooth', 110);
   },
+  /** One of a handful dropping in, each a little higher than the last. */
+  coin: (i = 0) => { tone(1320 + i * 45, 0, 0.09, 0.05, 'triangle'); tone(1980 + i * 60, 0.03, 0.16, 0.035); },
+  level: () => { [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.09, 0.9, 0.11, 'triangle')); noise(0, 0.5, 0.08, 500, 4000); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 1 + i * 0.13, 0.9, 0.12, 'triangle')),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 1 + i * 0.2, 0.8, 0.1, 'triangle')),
 };

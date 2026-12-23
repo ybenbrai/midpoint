@@ -12,7 +12,7 @@
     "sync": "NO_ADMIN=1 npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
-    "test:browser": "node tests/play.mjs && node tests/online.mjs && node tests/admin.mjs && node tests/lang.mjs",
+    "test:browser": "node tests/play.mjs && node tests/online.mjs && node tests/celebrate.mjs && node tests/admin.mjs && node tests/lang.mjs",
     "art": "node art/render.mjs"
   },
   "dependencies": {

@@ -5,7 +5,10 @@ import type { TourView } from '../../supabase/functions/_shared/service.ts';
 import { avatarSrc } from '@/game/decks';
 import { callMatch, supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
+import { Count } from '@/ui/Count';
 import { Coin } from '@/ui/Hud';
+import { shower } from '@/ui/celebrate';
+import { sfx } from '@/lib/audio';
 import { Sheet } from '@/ui/Sheet';
 
 export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null; onEnter: (id: string | null) => void; onBack: () => void; onMatch: (id: string) => void }) {
@@ -64,6 +67,8 @@ export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null
   // Out once somebody else has the place this player was competing for.
   const out = !!b && b.slice(1).some((round, r) => b[r]!.some((s, i) => s === you && round[i >> 1] !== null && round[i >> 1] !== you));
   const champion = b?.[3]?.[0] ?? null;
+  const triumph = champion !== null && champion === you;
+  useEffect(() => { if (triumph) { sfx.level(); shower(110); } }, [triumph]);
   const inIt = id !== null && t?.status !== 'done' && !out;
   return (
     <Sheet title={say('Tournament')} onBack={inIt ? () => setLeaving(true) : leave}>
@@ -91,7 +96,7 @@ export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null
               : champion !== null ? (champion === you ? say('You won the tournament!') : say('{0} won the tournament', t.seats[champion]!.name))
               : out ? say('You\'re out. Well played.') : t.matchId ? say('Your match is starting') : say('Waiting for the other matches')}
           </p>
-          {champion !== null && (champion === you || (b![2]!.includes(you))) && <p className="mb-5 text-center text-glow">+<Coin />{prizes[champion === you ? 0 : 1]!.toLocaleString(locale())}</p>}
+          {champion !== null && (champion === you || (b![2]!.includes(you))) && <p className="mb-5 text-center text-glow">+<Coin /><Count value={prizes[champion === you ? 0 : 1]!} from={0} delay={0.3} ms={1200} /></p>}
           <div className="bracket">
             {(b ?? [t.seats.map((_, i) => i)]).slice(0, 3).map((round, r) => (
               <section key={r}>
@@ -101,7 +106,7 @@ export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null
                     const seat = s === null ? null : t.seats[s]!;
                     const next = b?.[r + 1]?.[i >> 1] ?? null;
                     return (
-                      <li key={i} className={`${seat?.you ? 'seat-you' : ''} ${next !== null && next !== s ? 'seat-out' : ''}`}>
+                      <li key={`${i} ${s}`} style={{ animationDelay: `${i * 50}ms` }} className={`${seat?.you ? 'seat-you' : ''} ${next !== null && next !== s ? 'seat-out' : ''}`}>
                         {seat ? <><img src={avatarSrc(seat.avatar)} alt="" draggable={false} /><span className="truncate">{seat.name}</span>{seat.bot && <small>{say('bot')}</small>}</> : <span className="text-muted">{say('Waiting')}</span>}
                       </li>
                     );

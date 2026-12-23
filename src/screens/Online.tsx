@@ -12,6 +12,8 @@ import { Venues } from '@/ui/Venues';
 
 const Prize = ({ venue }: { venue: Venue }) => <p className="my-3">{rich('Entry {0}, winner takes {1}', <><Coin />{brief(venue.entry)}</>, <><Coin />{brief(venue.entry * 2)}</>)}</p>;
 
+const Dots = () => <span className="dots" aria-hidden><i /><i /><i /></span>;
+
 const message = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong. Try again.'));
 
 function Offline() {
@@ -88,7 +90,7 @@ export function Room({ invite, onBack, onMatch }: { invite: Invite | null; onBac
           <p className="my-4 text-7xl font-medium tracking-widest text-glow tabular-nums select-text">{room.code}</p>
           <p className="text-xl text-glow">{room.venue.name}</p>
           <Prize venue={room.venue} />
-          <p role="status">{t('Waiting for them to join')}</p>
+          <p role="status">{t('Waiting for them to join')}<Dots /></p>
           <button className="btn-main mt-6" onClick={() => void shareLink(t('Join my Midpoint room: {0}', room.code), { room: room.code }).then(setCopied)}>{canShare ? t('Share link') : t('Copy link')}</button>
           {copied && <p role="status" className="mt-2 text-glow">{t('Link copied.')}</p>}
         </div>
@@ -149,7 +151,7 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
         <div className="py-10 text-center">
           <p className="title mb-3">{venue.name}</p>
           <Prize venue={venue} />
-          <p role="status" className="mt-6 text-2xl">{t('Finding an opponent')}</p>
+          <p role="status" className="mt-6 text-2xl">{t('Finding an opponent')}<Dots /></p>
           <div className="mx-auto mt-5 max-w-sm text-start"><RankCard elo={account.elo} /></div>
           <p className="mt-3 text-muted">{t('Turns are limited to 60 seconds.')}</p>
           <button className="btn-line mt-8" onClick={() => setVenue(null)}>{t('Stop searching')}</button>

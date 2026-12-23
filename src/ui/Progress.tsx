@@ -2,21 +2,22 @@ import { RANKS, STEP, levelAt, rankAt, xpAt, type RankInfo } from '@engine';
 import type { CSSProperties } from 'react';
 import { t } from '@/lib/i18n';
 import { useProfile } from '@/store/profile';
+import { useRise } from './Count';
 import { RankBar } from './RankBar';
 
 /** How far this player is from the next level. */
-export function LevelBar({ className = '' }: { className?: string }) {
-  const xp = useProfile((s) => s.xp);
+export function LevelBar({ className = '', from: start, delay }: { className?: string; /** XP to fill up from. */ from?: number; delay?: number }) {
+  const target = useProfile((s) => s.xp), xp = useRise(target, { from: start, delay, ms: 1200 });
   const level = levelAt(xp), from = xpAt(level), to = xpAt(level + 1);
   return (
     <div className={className}>
       <div className="flex justify-between text-sm"><span>{t('Level {0}', level)}</span><span dir="ltr" className="text-muted tabular-nums">{xp - from} / {to - from} XP</span></div>
-      <Bar value={(xp - from) / (to - from)} />
+      <Bar value={(xp - from) / (to - from)} rising={xp < target} />
     </div>
   );
 }
 
-export const Bar = ({ value }: { value: number }) => <div className="bar" aria-hidden><span style={{ width: `${Math.min(1, value) * 100}%` }} /></div>;
+export const Bar = ({ value, rising = false }: { value: number; rising?: boolean }) => <div className={`bar ${rising ? 'bar-rising' : ''}`} aria-hidden><span style={{ width: `${Math.min(1, value) * 100}%` }} /></div>;
 
 export const Mask = ({ rank, className = '' }: { rank: RankInfo; className?: string }) => <img src={`/ranks/${rank.id}.webp`} alt="" draggable={false} className={`mask ${className}`} />;
 export const rankName = (elo: number) => { const { rank, division } = rankAt(elo); return `${t(rank.name)} ${division}`; };
@@ -25,7 +26,8 @@ export const rankName = (elo: number) => { const { rank, division } = rankAt(elo
 export const Tier = ({ elo }: { elo: number }) => { const { rank } = rankAt(elo); return <span className="tier" style={{ color: rank.color }}><Mask rank={rank} />{rankName(elo)}</span>; };
 
 /** The rank, its bar, and how far the next step is. */
-export function RankCard({ elo }: { elo: number }) {
+export function RankCard({ elo: target, from, delay }: { elo: number; /** Rating to move from. */ from?: number; delay?: number }) {
+  const elo = useRise(target, { from, delay, ms: 1000 });
   const { rank, index, division, points, top } = rankAt(elo);
   return (
     <div className="rank-card" style={{ '--rank': rank.color } as CSSProperties}>

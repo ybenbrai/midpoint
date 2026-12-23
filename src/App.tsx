@@ -13,6 +13,7 @@ import { Rules } from '@/screens/Rules';
 import { Settings } from '@/screens/Settings';
 import { Table } from '@/screens/Table';
 import { Tournament } from '@/screens/Tournament';
+import { LevelUp } from '@/ui/LevelUp';
 import { Turn } from '@/ui/Turn';
 import { tableOf } from '@/game/tables';
 import { useTable } from '@/store/game';
@@ -73,6 +74,7 @@ export function App() {
       {screen === 'tournament' && <Tournament id={tour} onEnter={setTour} onBack={home} onMatch={online} />}
       {(screen === 'privacy' || screen === 'terms') && <Legal key={screen} page={screen} onBack={() => setScreen('settings')} />}
       {screen === 'rules' && <Rules onBack={home} />}
+      <LevelUp />
       <Turn />
     </MotionConfig>
   );

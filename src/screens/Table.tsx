@@ -24,6 +24,10 @@ import { tableOf } from '@/game/tables';
 import { Fire, TableLight } from '@/ui/Fire';
 import { DragGuide } from '@/ui/DragGuide';
 import { Effects } from '@/ui/Effects';
+import { Count } from '@/ui/Count';
+import { Intro } from '@/ui/Intro';
+import { showLevelUp } from '@/ui/LevelUp';
+import { POINTS_TRAVEL, flyPoints, shower } from '@/ui/celebrate';
 import { Hand, OpenHand, type Point } from '@/ui/Hand';
 import { Coin, Frame, NeonButton, Portrait } from '@/ui/Hud';
 import { Track } from '@/ui/Track';
@@ -62,6 +66,7 @@ export function Table({ onLeave }: { onLeave: () => void }) {
   const myElo = useProfile((s) => s.account?.elo);
   const seconds = useCountdown(view?.over ? null : t.deadline);
   const shaker = useChoreography(view);
+  const scores = useArrivedScores(view, { mine: flame, theirs: theirFlame(t.opponent.flame, flame) });
   const [offline, setOffline] = useState(!navigator.onLine);
   useEffect(() => {
     const look = () => setOffline(!navigator.onLine);
@@ -170,12 +175,12 @@ export function Table({ onLeave }: { onLeave: () => void }) {
           </Pop>
         </div>
 
-        <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={view.scores[them]} playing={!view.over && view.turn === them} seconds={seconds} elo={t.mode === 'ranked' ? t.opponent.elo : undefined} /><Said emote={t.emote.theirs} /></section>
+        <section className="area-them"><Portrait who="house" flame={theirFlame(t.opponent.flame, flame)} avatar={t.opponent.avatar} name={t.opponent.name} points={scores[them]} playing={!view.over && view.turn === them} seconds={seconds} elo={t.mode === 'ranked' ? t.opponent.elo : undefined} /><Said emote={t.emote.theirs} /></section>
         <section className="area-open"><OpenHand cards={view.opponentHand} name={t.opponent.name} /></section>
         <section className="area-track">
           <div className="plane"><Track view={view} targets={targets} choosing={active && card !== null} ghost={dragging?.card ?? null} aimed={dragging ? aimed : (aimed ?? onlySlot)} onAim={setAimed} onSlot={(s) => card && play(card, s)} /></div>
         </section>
-        <section className="area-you"><Portrait who="you" flame={flame} avatar={avatar} name={name} points={view.scores[me]} playing={myTurn} seconds={seconds} elo={t.mode === 'ranked' ? myElo : undefined} /><Said emote={t.emote.mine} /></section>
+        <section className="area-you"><Portrait who="you" flame={flame} avatar={avatar} name={name} points={scores[me]} playing={myTurn} seconds={seconds} elo={t.mode === 'ranked' ? myElo : undefined} /><Said emote={t.emote.mine} /></section>
 
         <section className={`area-trade ${overSwap ? 'area-trade-over' : ''}`}>
           <div className="deck-spot" data-zone="deck" aria-hidden />
@@ -215,6 +220,7 @@ export function Table({ onLeave }: { onLeave: () => void }) {
       </div>
 
       <Effects />
+      <Intro key={t.deal} you={{ name, avatar, flame }} them={{ ...t.opponent, flame: theirFlame(t.opponent.flame, flame) }} pot={t.bet * 2} />
 
       <AnimatePresence>
         {confirming && !view.over && (
@@ -265,6 +271,26 @@ function useChoreography(view: PlayerView | null) {
     if (power) void animate(shaker.current, { x: [0, -power, power * 0.8, -power * 0.4, 0], y: [0, power * 0.6, -power * 0.4, 0, 0] }, { duration: 0.32 });
   }, [landing, still, animate, shaker]);
   return shaker;
+}
+
+/** The scores as shown: a point counts once its card has landed and it has flown to the player. */
+function useArrivedScores(view: PlayerView | null, flames: { mine: string; theirs: string }): readonly [number, number] {
+  const flying = useStage((s) => s.flights.some((f) => f.lands === 'slot'));
+  const landing = useStage((s) => s.landing);
+  const still = useReducedMotion() ?? false;
+  const [shown, setShown] = useState<readonly [number, number]>([0, 0]);
+  useEffect(() => {
+    const points = landing?.move.points ?? 0;
+    if (!landing || points <= 0) return;
+    flyPoints(landing.box, document.querySelector(`.portrait-${landing.mine ? 'you' : 'house'} .portrait-points`), Math.min(9, points + 2), landing.mine ? flames.mine : flames.theirs);
+  }, [landing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!view || flying) return;
+    const travels = !still && landing?.seq === view.seq && (landing.move.points ?? 0) > 0;
+    const timer = setTimeout(() => setShown(view.scores), travels ? POINTS_TRAVEL * 1000 : 0);
+    return () => clearTimeout(timer);
+  }, [view, flying, landing, still]);
+  return shown;
 }
 
 /** Seconds left in an online turn, once it is running short. */
@@ -353,7 +379,7 @@ function RankChange({ change, rating, delay }: { change: number; rating: number;
   const up = now.step > before.step, down = now.step < before.step;
   useEffect(() => {
     if (!up) return;
-    const timer = setTimeout(() => { sfx.midpoint(); buzz.big(); }, delay * 1000 + 500);
+    const timer = setTimeout(() => { sfx.level(); buzz.big(); shower(40); }, delay * 1000 + 500);
     return () => clearTimeout(timer);
   }, [up, delay]);
   return (
@@ -365,14 +391,14 @@ function RankChange({ change, rating, delay }: { change: number; rating: number;
           <p className="text-2xl font-semibold" style={{ color: now.rank.color }}>{say('RANK UP!')}</p>
         </div>
       )}
-      <RankCard elo={rating} />
+      <RankCard elo={rating} from={rating - change} delay={delay + 0.3} />
       <p className={`mt-1 text-center text-sm ${change > 0 ? 'text-neon' : change < 0 ? 'text-crimson' : 'text-muted'}`}>{change === 0 ? say('No rating lost') : say('Rating {0}{1}', change > 0 ? '+' : '−', Math.abs(change))}{down && `. ${say('You dropped to {0}', rankName(rating))}`}</p>
     </div>
   );
 }
 
 function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
-  const { mode, level, practice, playHouse, opponent, report, bet, result, rescued, rematch, askRematch, error } = useTable();
+  const { mode, level, practice, playHouse, opponent, report, bet, result, rescued, xpBefore, rematch, askRematch, error } = useTable();
   const [note, setNote] = useState<string | null>(null);
   const [dealing, setDealing] = useState(false);
   const [added, setAdded] = useState(false);
@@ -395,14 +421,26 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   };
   const tell = (job: Promise<unknown>, done: string) => void job.then(() => setNote(done), (e: Error) => setNote(e.message));
   const befriend = () => { setAdded(true); tell(callMatch({ op: 'befriend', matchId: useTable.getState().matchId() ?? undefined }), say('Friend request sent to {0}.', opponent.name)); };
+  const start = view.last ? 2.3 : 0;
+  useEffect(() => {
+    if (!won) return;
+    const timer = setTimeout(() => shower(), start * 1000 + 200);
+    return () => clearTimeout(timer);
+  }, [won, start]);
+  // Once the bar has filled up.
+  useEffect(() => {
+    if (!result?.levelUp) return;
+    const timer = setTimeout(() => showLevelUp(result.level, result.bonus), start * 1000 + 2400);
+    return () => clearTimeout(timer);
+  }, [result?.levelUp]); // eslint-disable-line react-hooks/exhaustive-deps
   const news = result?.levelUp ? opened(result.level) : [];
   return (
-    <Dialog label={say('Match result')} delay={view.last ? 2.3 : 0} wide>
+    <Dialog label={say('Match result')} delay={start} wide>
       <div className="result">
       <div>
-      <h2 className="title !text-5xl">{won ? say('YOU WIN') : say('YOU LOSE')}</h2>
-      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString(locale())}</p>}
-      {result?.elo !== undefined && result.rating !== undefined && <RankChange change={result.elo} rating={result.rating} delay={view.last ? 2.6 : 0.3} />}
+      <motion.div initial={won ? { scale: 2.4, opacity: 0 } : { y: -24, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} transition={{ delay: start + 0.1, ...(won ? { type: 'spring', stiffness: 300, damping: 16 } : { duration: 0.6 }) }}><h2 className="title !text-5xl">{won ? say('YOU WIN') : say('YOU LOSE')}</h2></motion.div>
+      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin /><Count value={won && result ? result.coins - bet : bet} from={0} delay={start + 0.5} /></p>}
+      {result?.elo !== undefined && result.rating !== undefined && <RankChange change={result.elo} rating={result.rating} delay={start + 0.3} />}
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
       {rescued && <p className="mt-1 text-center text-muted">{say('You ran low, so the House staked you back to {0}.', coins.toLocaleString(locale()))}</p>}
       </div>
@@ -422,7 +460,7 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
       {result && (
         <div className="mt-3">
           {result.levelUp && <p className="mb-2 text-center text-glow">{say('Level')}{' '}{result.level}! +<Coin />{result.bonus.toLocaleString(locale())}{news.length > 0 && <span className="block text-sm">{say('New in Settings: {0}', news.join(', '))}</span>}</p>}
-          <LevelBar /><p className="mt-1 text-sm text-muted">+{result.xp} XP</p>
+          <LevelBar from={xpBefore} delay={start + 0.7} /><p className="mt-1 text-sm text-muted">+{result.xp} XP</p>
         </div>
       )}
       <div className="mt-5 flex gap-2">

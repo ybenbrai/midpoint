@@ -419,6 +419,8 @@ export default {
   '{0} more points for {1}': 'بقي {0} نقطة للوصول إلى {1}',
   'Every rank has three steps: 3, 2, 1, then the next rank. A loss costs nothing in Wood and half in Bronze.': 'لكل رتبة ثلاث درجات: 3 ثم 2 ثم 1، وبعدها الرتبة التالية. الخسارة لا تكلف شيئًا في الخشبي ونصف النقاط في البرونزي.',
   'RANK UP!': 'ارتقيت رتبة!',
+  'LEVEL UP!': 'مستوى جديد!',
+  'Continue': 'متابعة',
   'No rating lost': 'لم تخسر أي نقاط تصنيف',
   'You dropped to {0}': 'هبطت إلى {0}',
   'Turn your phone': 'أدر هاتفك',

@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { locale, t } from '@/lib/i18n';
 import { DAILY, missionsFor, today } from '@engine';
 import { callMatch, supabase, type Earned, type Wallet } from '@/lib/backend';
-import { sfx } from '@/lib/audio';
+import { buzz } from '@/lib/haptics';
 import { useProfile } from '@/store/profile';
+import { Balance } from '@/ui/Count';
 import { Coin } from '@/ui/Hud';
+import { showLevelUp } from '@/ui/LevelUp';
+import { flyCoins } from '@/ui/celebrate';
 import { Bar, LevelBar } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
@@ -23,18 +26,21 @@ export function Rewards({ onBack }: { onBack: () => void }) {
   const wallet = useProfile((s) => s.wallet);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const collect = async (req: { op: 'daily' } | { op: 'gift'; id: string } | { op: 'mission'; id: string }) => {
+  const collect = async (req: { op: 'daily' } | { op: 'gift'; id: string } | { op: 'mission'; id: string }, from: Element | null) => {
     setBusy(true);
     setNote(null);
     const { connect, refreshWallet } = useProfile.getState();
     try {
       await connect();
       const got = await callMatch<Earned>(req);
-      sfx.win();
+      buzz.end(true);
       setNote({ text: [
         got.xp ? t('You got {0} coins and {1} XP.', got.coins.toLocaleString(locale()), got.xp) : t('You got {0} coins.', got.coins.toLocaleString(locale())),
         got.levelUp && t('Level {0}! {1} more coins.', got.level, got.bonus.toLocaleString(locale())),
       ].filter(Boolean).join(' ') });
+      // The numbers go up as the coins arrive.
+      await flyCoins(from, document.querySelector('[data-balance]'));
+      if (got.levelUp) setTimeout(() => showLevelUp(got.level, got.bonus), 900);
     } catch (e) {
       setNote({ text: (e as Error).message, bad: true });
     }
@@ -47,7 +53,7 @@ export function Rewards({ onBack }: { onBack: () => void }) {
   const hours = Math.ceil((86_400_000 - (Date.now() % 86_400_000)) / 3_600_000);
 
   return (
-    <Sheet title={t('Rewards')} onBack={onBack}>
+    <Sheet title={t('Rewards')} onBack={onBack} aside={supabase && <Balance className="balance-aside" />}>
       {!supabase ? <p className="text-muted">{t('Rewards need an online build of the game.')}</p> : (
         <>
           <LevelBar />
@@ -58,7 +64,7 @@ export function Rewards({ onBack }: { onBack: () => void }) {
               <ul className="perks">
                 {e.xp > 1 && <li>{t('XP ×{0}', e.xp)}</li>}{e.coins > 0 && <li>{t('+{0}% coins on House and ranked wins', e.coins)}</li>}{e.cup > 1 && <li>{t('Tournament prizes ×{0}', e.cup)}</li>}
               </ul>
-              {e.gift > 0 && <button className="btn-main mt-3 w-full" disabled={!e.live || e.collected || busy} onClick={() => collect({ op: 'gift', id: e.id })}>{e.collected ? t('Gift collected') : <>{t('Collect')}<Coin />{e.gift.toLocaleString(locale())}</>}</button>}
+              {e.gift > 0 && <button className="btn-main mt-3 w-full" disabled={!e.live || e.collected || busy} onClick={(click) => collect({ op: 'gift', id: e.id }, click.currentTarget)}>{e.collected ? t('Gift collected') : <>{t('Collect')}<Coin />{e.gift.toLocaleString(locale())}</>}</button>}
             </section>
           ))}
           <h2 className="mt-8 mb-1 text-xl font-medium">{t('Daily reward')}</h2>
@@ -70,10 +76,10 @@ export function Rewards({ onBack }: { onBack: () => void }) {
               </li>
             ))}
           </ol>
-          <button className="btn-main mt-4 w-full" disabled={!ready || busy} onClick={() => collect({ op: 'daily' })}>
+          <button className={`btn-main mt-4 w-full ${ready ? 'ready' : ''}`} disabled={!ready || busy} onClick={() => collect({ op: 'daily' }, document.querySelector('.day-now'))}>
             {ready ? t('Collect today\'s reward') : t('Collected. Come back tomorrow')}
           </button>
-          {note && <p role={note.bad ? 'alert' : 'status'} className={`mt-3 text-center ${note.bad ? 'text-crimson' : 'text-glow'}`}>{note.text}</p>}
+          {note && <p key={note.text} role={note.bad ? 'alert' : 'status'} className={`mt-3 text-center ${note.bad ? 'text-crimson' : 'collected !text-glow'}`}>{note.text}</p>}
 
           <h2 className="mt-8 mb-1 text-xl font-medium">{t('Today\'s missions')}</h2>
           <p className="mb-3 text-muted">{t('Hours until new ones: {0}', hours)}</p>
@@ -87,8 +93,8 @@ export function Rewards({ onBack }: { onBack: () => void }) {
                     <p className="text-muted"><Coin />{m.coins.toLocaleString(locale())} + {m.xp} XP</p>
                     <Bar value={done / m.goal} />
                   </div>
-                  {claimed ? <span className="text-muted">{t('Collected')}</span>
-                    : done >= m.goal ? <button className="btn-main" disabled={busy} onClick={() => collect({ op: 'mission', id: m.id })}>{t('Collect')}</button>
+                  {claimed ? <span className="collected">{t('Collected')}</span>
+                    : done >= m.goal ? <button className="btn-main ready" disabled={busy} onClick={(click) => collect({ op: 'mission', id: m.id }, click.currentTarget)}>{t('Collect')}</button>
                     : <span dir="ltr" className="text-lg tabular-nums">{done} / {m.goal}</span>}
                 </li>
               );

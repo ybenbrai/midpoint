@@ -53,7 +53,7 @@ export function Portrait({ who, flame, avatar, name, points, playing, seconds, e
 }) {
   return (
     <div style={{ '--flame': flame } as CSSProperties} className={`portrait portrait-${who} ${playing ? 'portrait-on' : ''}`}>
-      <div className="portrait-points"><b className="tabular-nums">{points}</b> {points === 1 ? t('POINT') : t('POINTS')}</div>
+      <div className="portrait-points"><b key={points} className="score tabular-nums">{points}</b> {points === 1 ? t('POINT') : t('POINTS')}</div>
       <div className="portrait-box">
         <Fire on={playing} color={flame} power={0.8} />
         <img src={avatarSrc(avatar)} alt="" draggable={false} />

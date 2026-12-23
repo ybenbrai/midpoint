@@ -12,7 +12,9 @@ export const opensAt = (kind: keyof typeof LEVELS, id: string) => LEVELS[kind][i
 export const avatarOpensAt = (id: string) => opensAt('deck', id.split('-')[0]!);
 
 const NAMES = { deck: '{0} cards', table: '{0} table', numbers: '{0} numbers', flames: '{0} flames' };
-/** What reaching this level gives you, for the level-up message. */
-export const opened = (level: number) =>
-  (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).flatMap((kind) =>
-    Object.entries(LEVELS[kind]).filter(([, l]) => l === level).map(([id]) => t(NAMES[kind], `${id[0]!.toUpperCase()}${id.slice(1)}`)));
+export interface Unlock { kind: keyof typeof LEVELS; id: string }
+/** What reaching this level gives you. */
+export const unlocksAt = (level: number): Unlock[] =>
+  (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).flatMap((kind) => Object.entries(LEVELS[kind]).filter(([, l]) => l === level).map(([id]) => ({ kind, id })));
+export const unlockName = ({ kind, id }: Unlock) => t(NAMES[kind], `${id[0]!.toUpperCase()}${id.slice(1)}`);
+export const opened = (level: number) => unlocksAt(level).map(unlockName);

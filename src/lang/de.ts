@@ -419,6 +419,8 @@ export default {
   '{0} more points for {1}': 'Noch {0} Punkte bis {1}',
   'Every rank has three steps: 3, 2, 1, then the next rank. A loss costs nothing in Wood and half in Bronze.': 'Jeder Rang hat drei Stufen: 3, 2, 1, dann kommt der nächste Rang. Eine Niederlage kostet in Holz nichts und in Bronze die Hälfte.',
   'RANK UP!': 'AUFSTIEG!',
+  'LEVEL UP!': 'LEVEL AUFGESTIEGEN!',
+  'Continue': 'Weiter',
   'No rating lost': 'Keine Wertung verloren',
   'You dropped to {0}': 'Du fällst auf {0}',
   'Turn your phone': 'Dreh dein Handy',

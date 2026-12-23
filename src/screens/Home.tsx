@@ -5,7 +5,9 @@ import type { Invite, Screen } from '@/App';
 import { avatarSrc } from '@/game/decks';
 import { supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
-import { Coin, Frame, Logo, NeonButton, Spark, brief } from '@/ui/Hud';
+import { Coin, Frame, Logo, NeonButton, Spark } from '@/ui/Hud';
+import { Balance } from '@/ui/Count';
+import { flyCoins } from '@/ui/celebrate';
 import { Tier, Bar, Icon } from '@/ui/Progress';
 import { rewardsWaiting, timeLeft } from './Rewards';
 
@@ -19,7 +21,8 @@ export function Home({ go, playHouse, practice, openRoom }: {
   const [rival, setRival] = useState<'room' | 'ranked'>('room');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const start = async () => {
+  const start = async (button: Element) => {
+    void flyCoins(document.querySelector('[data-balance]'), button, 9);
     setBusy(true);
     setError(null);
     try { await playHouse(); } catch (e) { setError((e as Error).message); setBusy(false); }
@@ -34,7 +37,7 @@ export function Home({ go, playHouse, practice, openRoom }: {
       <header className="top">
         <Me onClick={() => go('profile')} />
         <div className="top-logo"><Logo /></div>
-        {supabase && <div className="balance" aria-label={t('Balance {0}', coins.toLocaleString(locale()))}><Coin />{coins < 1e7 ? coins.toLocaleString(locale()) : brief(coins)}</div>}
+        {supabase && <Balance />}
         {supabase && noAccount && <button className="btn-main top-account" onClick={() => go('profile')}>{t('Log in')} / {t('Register')}</button>}
       </header>
 
@@ -61,7 +64,7 @@ export function Home({ go, playHouse, practice, openRoom }: {
             choice={<Choice label={t('House difficulty')} options={TIERS} value={difficulty} onChange={(id) => update({ difficulty: id })} />}
           >
             {supabase ? (
-              <NeonButton onClick={start} disabled={busy || coins < bet} aria-label={t('Bet {0} against house', bet.toLocaleString(locale()))}>{t('BET')}<Coin />{bet.toLocaleString(locale())}</NeonButton>
+              <NeonButton onClick={(e) => start(e.currentTarget)} disabled={busy || coins < bet} aria-label={t('Bet {0} against house', bet.toLocaleString(locale()))}>{t('BET')}<Coin />{bet.toLocaleString(locale())}</NeonButton>
             ) : <NeonButton onClick={practice}>{t('PLAY')}</NeonButton>}
           </Bet>
           <Bet
@@ -102,7 +105,7 @@ function Me({ onClick }: { onClick: () => void }) {
 
 const Item = ({ icon, name, badge = 0, onClick }: { icon: Parameters<typeof Icon>[0]['name']; name: string; badge?: number; onClick: () => void }) => (
   <button onClick={onClick} aria-label={badge ? t('{0}, {1} waiting', t(name), badge) : t(name)}>
-    <Icon name={icon} />{t(name)}{badge > 0 && <b className="badge" aria-hidden>{badge}</b>}
+    <span className={badge ? 'icon-calls' : ''}><Icon name={icon} /></span>{t(name)}{badge > 0 && <b key={badge} className="badge" aria-hidden>{badge}</b>}
   </button>
 );
 

@@ -29,6 +29,9 @@ interface TableState {
   /** What each player paid to play. */
   bet: number;
   result: Earned | null;
+  /** Counts the matches dealt on this device, and the XP this one started with. */
+  deal: number;
+  xpBefore: number;
   /** The last loss emptied the balance, so the House topped it up. */
   rescued: boolean;
   rematch: { asked: boolean; offered: boolean };
@@ -108,7 +111,7 @@ export const useTable = create<TableState>((set, get) => {
     preloadDeck(look.deck);
     preloadTable(look.tabletop);
     preloadNumbers(look.numbers, look.tabletop);
-    set(look);
+    set((s) => ({ ...look, deal: s.deal + 1, xpBefore: useProfile.getState().xp }));
   }
   const ownLook = () => { const { deck, tabletop, numbers } = useProfile.getState(); return { deck, tabletop, numbers }; };
   const theHouse = (level: Difficulty): Opponent => ({ name: `The House (${level})`, cardBack: 'house', avatar: HOUSE_AVATAR, bot: true });
@@ -157,7 +160,7 @@ export const useTable = create<TableState>((set, get) => {
 
   return {
     mode: 'practice', level: 'medium', view: null, opponent: { name: '', cardBack: 'house', avatar: HOUSE_AVATAR }, deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE,
-    deadline: null, selected: null, pending: false, error: null, tied: false, bet: 0, result: null, rescued: false,
+    deadline: null, selected: null, pending: false, error: null, tied: false, bet: 0, result: null, deal: 0, xpBefore: 0, rescued: false,
     rematch: { asked: false, offered: false }, emote: { mine: null, theirs: null },
 
     practice: (level) => {
