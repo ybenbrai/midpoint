@@ -22,7 +22,7 @@ def cut(name):
     r, g, b, _ = im.split()
     bright = ImageChops.lighter(ImageChops.lighter(r, g), b)
     middle = sorted(bright.getpixel((x, y)) for x in range(700, 2300, 20) for y in range(745, 790, 5))
-    limit = middle[len(middle) * 95 // 100] + (35 if name in ('diamond', 'nightmare') else 14)
+    limit = middle[len(middle) * 95 // 100] + (35 if name in ('diamond', 'grandmaster') else 14)
     dark = bright.point(lambda v: 255 if v <= limit else 0).filter(ImageFilter.MinFilter(3))
     fence = Image.new('L', im.size, 0)
     fence.paste(dark.crop(CHANNEL), CHANNEL[:2])

@@ -81,7 +81,7 @@ vec4 liquid(vec2 uv){
   }else if(material==6){                              // violet smoke with gold dust in it
     vec2 q=vec2(p.x*.75-t*.28,p.y*1.2); float n=fbm(q+vec2(fbm(q+t*.12),fbm(q+4.-t*.10))*1.8); c=mix(deep*.5,mid,smoothstep(.25,.72,n)); c+=mid*.6*smoothstep(.55,.85,n);
     c+=vec3(1.,.78,.32)*sparks(vec2(p.x*1.5-t*.5,p.y*2.+sin(p.x+t)*.3),.13)*1.3; tip=.9;
-  }else if(material==7){                              // lava: dark crust drifting on the heat below
+  }else if(material==9){                              // lava: dark crust drifting on the heat below
     vec2 q=vec2(p.x*1.05-t*.22,p.y*1.25)+(fbm(p*1.3+vec2(-t*.25,t*.1))-.5)*.7; vec3 f=cells(q); float crack=smoothstep(.34,.0,f.y); float pulse=.75+.35*sin(t*1.7+f.z*20.);
     c=mix(deep*(.22+.5*fbm(p*4.-vec2(t*.8,0.))),mid,crack*pulse); c=mix(c,hot,smoothstep(.62,1.,crack)*pulse*.9); c+=mid*.22;
   }else if(material==8){                              // spirit fire: cyan and violet tongues racing to the tip
@@ -170,9 +170,9 @@ const MATERIALS: Stops[] = [
   [[0.01, 0.2, 0.26], [0.16, 0.74, 0.76], [0.85, 1, 0.98]],
   [[0.1, 0.22, 0.6], [0.4, 0.68, 1], [0.94, 0.98, 1]],
   [[0.17, 0.03, 0.36], [0.55, 0.2, 0.92], [0.9, 0.74, 1]],
-  [[0.3, 0.03, 0], [1, 0.33, 0.03], [1, 0.88, 0.4]],
-  [[0.04, 0.09, 0.4], [0.08, 0.72, 0.95], [0.88, 0.98, 1]],
   [[0.1, 0.04, 0.34], [0.4, 0.2, 0.92], [1, 0.95, 0.86]],
+  [[0.04, 0.09, 0.4], [0.08, 0.72, 0.95], [0.88, 0.98, 1]],
+  [[0.3, 0.03, 0], [1, 0.33, 0.03], [1, 0.88, 0.4]],
 ];
 function stopsOf(color: string): Stops {
   const known = stops.get(color);

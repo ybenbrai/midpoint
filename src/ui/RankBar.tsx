@@ -13,9 +13,9 @@ const CHANNELS: Record<RankInfo['id'], [number, number, number, number]> = {
   platinum: [18.17, 46.0, 71.33, 20.33],
   diamond: [17.33, 46.33, 73.42, 19.67],
   master: [17.75, 46.0, 74.75, 20.0],
-  grandmaster: [18.67, 46.33, 72.17, 19.0],
+  grandmaster: [17.58, 44.67, 73.83, 23.0],
   legend: [16.67, 45.67, 74.83, 20.67],
-  nightmare: [17.58, 44.67, 73.83, 23.0],
+  nightmare: [18.67, 46.33, 72.17, 19.0],
 };
 
 /** The rank's own frame, filled up to the next step with its own moving material. */
