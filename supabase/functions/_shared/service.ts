@@ -1,5 +1,5 @@
 import {
-  IllegalMove, applyAction, createGame, forfeit, other, viewFor,
+  IllegalMove, VENUES, applyAction, createGame, forfeit, other, viewFor,
   type Action, type GameState, type Player, type Rng,
 } from './engine/index.ts';
 
@@ -12,9 +12,10 @@ export interface User {
 }
 
 export type MatchRequest =
-  | { op: 'create' }
+  | { op: 'create'; venue?: string }
+  | { op: 'find'; code: string }
   | { op: 'join'; code: string }
-  | { op: 'queue' }
+  | { op: 'queue'; venue?: string }
   | { op: 'cancel' }
   | { op: 'act'; matchId: string; action: Action }
   | { op: 'claim'; matchId: string }
@@ -60,22 +61,37 @@ export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest):
     return { m, seat: m.p0 === user.id ? 0 : 1 };
   };
 
+  const venue = (id: string = VENUES[0].id): string => {
+    if (!VENUES.some((v) => v.id === id)) throw new UserError('Unknown venue.');
+    return id;
+  };
+  const findRoom = async (code: unknown) => {
+    if (!/^\d{4}$/.test(String(code))) throw new UserError('Room codes are 4 digits.');
+    const room = await rpc('mp_find_room', { p_code: String(code) });
+    if (!room) throw new UserError('No open room has that code.');
+    if (room.p0 === user.id) throw new UserError('That is your own room. Share the code with a friend.');
+    return room;
+  };
+
   switch (req.op) {
     case 'create':
-      return rpc('mp_create_room', { p_uid: user.id });
+      return rpc('mp_create_room', { p_uid: user.id, p_venue: venue(req.venue) });
+
+    // Lets a player see what a room costs before joining it.
+    case 'find': {
+      const room = await findRoom(req.code);
+      return { venue: room.venue, host: room.host };
+    }
 
     case 'join': {
-      if (!/^\d{4}$/.test(String(req.code))) throw new UserError('Room codes are 4 digits.');
-      const room = await rpc('mp_find_room', { p_code: String(req.code) });
-      if (!room) throw new UserError('No open room has that code.');
-      if (room.p0 === user.id) throw new UserError('That is your own room. Share the code with a friend.');
+      const room = await findRoom(req.code);
       if (!(await start(room.id))) throw new UserError('That room just filled up.');
       return { matchId: room.id };
     }
 
     case 'queue': {
       if (user.isGuest) throw new UserError('Sign in to play ranked.');
-      const { active, candidate } = await rpc('mp_queue', { p_uid: user.id });
+      const { active, candidate } = await rpc('mp_queue', { p_uid: user.id, p_venue: venue(req.venue) });
       if (active) {
         const { m } = await load(active);
         if (!isExpired(m)) return { matchId: active };

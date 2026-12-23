@@ -73,7 +73,7 @@ midpoints on the profile are reported by the app, so treat them as personal stat
 - A match ends early only when the deck is empty and neither player can play. If just one is stuck, their turn is skipped.
 - Sudden Death deals a new board and keeps the tied scores. The first midpoint wins.
 - Hands are face up for both players.
-- Bets use play money. Players choose from 5,000 to 10,000,000, as far as their balance allows. The bet leaves the balance when
-  the match starts and comes back doubled after a win. Online, each player bets their own amount. The money stays on the device, can't be bought,
-  and is topped up when it runs low.
+- Bets use play money. The House costs 500, 2,000 or 5,000 by difficulty. Online, players meet in a venue with a fixed entry
+  (`engine/venues.ts`), so both pay the same. The bet leaves the balance when the match starts and the winner gets it back doubled.
+  Coins stay on the device, can't be bought, and are topped up to 2,000 when a player can't afford any match.
 - Online turns last 60 seconds, after which the waiting player wins.

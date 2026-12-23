@@ -28,7 +28,7 @@ async function shoot(device, [width, height, deviceScaleFactor]) {
     }, look);
     await page.reload(); await page.waitForSelector('h1'); await sleep(900);
     if (i === 0) await save('1-home');
-    await click('BET10,000');
+    await click('BET2,000');
     // Play until the table looks interesting, then hold a card so its slot lights up.
     for (let moves = 0, tries = 0; moves < 3 && tries < 120; tries++) {
       await sleep(250);

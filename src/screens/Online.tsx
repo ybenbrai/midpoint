@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { venueOf, type Venue } from '@engine';
 import { callMatch, ensureSession, fetchMatch, supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
+import { Coin, brief } from '@/ui/Hud';
 import { Sheet } from '@/ui/Sheet';
+import { Venues } from '@/ui/Venues';
+
+const Prize = ({ venue }: { venue: Venue }) => <p className="my-3">Entry<Coin />{brief(venue.entry)}, winner takes<Coin />{brief(venue.entry * 2)}</p>;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
@@ -42,8 +47,10 @@ function usePoll(check: (() => Promise<string | null>) | null, every: number, on
 }
 
 export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: string) => void }) {
-  const name = useProfile((s) => s.name);
-  const [room, setRoom] = useState<{ id: string; code: string } | null>(null);
+  const { name, coins } = useProfile();
+  const [room, setRoom] = useState<{ id: string; code: string; venue: Venue } | null>(null);
+  /** The room behind the code, so its price is clear before joining. */
+  const [found, setFound] = useState<{ venue: Venue; host: string } | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +69,11 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
     }
     setBusy(false);
   };
-  const create = () => run(async () => setRoom(await callMatch<{ id: string; code: string }>({ op: 'create' })));
+  const create = (venue: Venue) => run(async () => setRoom({ ...(await callMatch<{ id: string; code: string }>({ op: 'create', venue: venue.id })), venue }));
+  const find = () => run(async () => {
+    const { venue, host } = await callMatch<{ venue: string; host: string }>({ op: 'find', code });
+    setFound({ venue: venueOf(venue), host });
+  });
   const join = () => run(async () => onMatch((await callMatch<{ matchId: string }>({ op: 'join', code })).matchId));
 
   return (
@@ -71,6 +82,8 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
         <div className="text-center">
           <p className="text-muted">Share this code with your opponent</p>
           <p className="my-4 text-7xl font-medium tracking-widest text-glow tabular-nums select-text">{room.code}</p>
+          <p className="text-xl text-glow">{room.venue.name}</p>
+          <Prize venue={room.venue} />
           <p role="status">Waiting for them to join</p>
           {'share' in navigator && (
             <button className="btn-line mt-6" onClick={() => void navigator.share({ text: `Join my Midpoint room: ${room.code}` }).catch(() => {})}>
@@ -78,19 +91,31 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
             </button>
           )}
         </div>
+      ) : found ? (
+        <div className="text-center">
+          <p className="text-muted">{found.host} invites you to</p>
+          <p className="title my-3">{found.venue.name}</p>
+          <Prize venue={found.venue} />
+          {coins < found.venue.entry && <p className="text-crimson">You have {coins.toLocaleString()} coins, so you can't join this one.</p>}
+          <div className="mt-5 flex justify-center gap-2">
+            <button className="btn-line" onClick={() => setFound(null)}>Not now</button>
+            <button className="btn-main" disabled={busy || coins < found.venue.entry} onClick={join}>Pay and play</button>
+          </div>
+        </div>
       ) : (
         <>
-          <button className="btn-main w-full" disabled={busy} onClick={create}>Create a room</button>
-          <form className="mt-8" onSubmit={(e) => { e.preventDefault(); void join(); }}>
-            <label htmlFor="code" className="mb-2 block">Have a code?</label>
+          <form onSubmit={(e) => { e.preventDefault(); void find(); }}>
+            <label htmlFor="code" className="mb-2 block text-xl font-medium">Join a friend</label>
             <div className="flex gap-2">
               <input
                 id="code" className="field tracking-widest tabular-nums" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="0000"
                 value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               />
-              <button className="btn-line" disabled={busy || code.length !== 4}>Join room</button>
+              <button className="btn-line" disabled={busy || code.length !== 4}>Find room</button>
             </div>
           </form>
+          <h2 className="mt-8 mb-1 text-xl font-medium">Or open a room</h2>
+          <Venues disabled={busy} onPick={create} />
         </>
       )}
       {error && <p role="alert" className="mt-4 text-crimson">{error}</p>}
@@ -100,10 +125,11 @@ export function Room({ onBack, onMatch }: { onBack: () => void; onMatch: (id: st
 
 export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMatch: (id: string) => void; onSignIn: () => void }) {
   const account = useProfile((s) => s.account);
+  const [venue, setVenue] = useState<Venue | null>(null);
   const [error, setError] = useState<string | null>(null);
   usePoll(
-    account && (async () => {
-      const { matchId } = await callMatch<{ matchId: string | null }>({ op: 'queue' });
+    account && venue && (async () => {
+      const { matchId } = await callMatch<{ matchId: string | null }>({ op: 'queue', venue: venue.id });
       setError(null);
       return matchId;
     }),
@@ -116,11 +142,13 @@ export function Ranked({ onBack, onMatch, onSignIn }: { onBack: () => void; onMa
           <p className="text-muted">Ranked matches change your rating, so they need an account. Your guest history comes with you.</p>
           <button className="btn-main mt-6 w-full" onClick={onSignIn}>Sign in or create an account</button>
         </>
-      ) : (
+      ) : !venue ? <Venues onPick={setVenue} /> : (
         <div className="py-10 text-center">
-          <p role="status" className="text-2xl">Finding an opponent</p>
+          <p className="title mb-3">{venue.name}</p>
+          <Prize venue={venue} />
+          <p role="status" className="mt-6 text-2xl">Finding an opponent</p>
           <p className="mt-2 text-muted">Your rating is {account.elo}. Turns are limited to 60 seconds.</p>
-          <button className="btn-line mt-8" onClick={onBack}>Stop searching</button>
+          <button className="btn-line mt-8" onClick={() => setVenue(null)}>Stop searching</button>
         </div>
       )}
       {error && <p role="alert" className="mt-4 text-center text-crimson">{error}</p>}

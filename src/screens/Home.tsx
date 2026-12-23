@@ -3,7 +3,7 @@ import type { Difficulty } from '@/game/ai';
 import type { Screen } from '@/App';
 import { supabase } from '@/lib/backend';
 import { useTable } from '@/store/game';
-import { BETS, affordable, useProfile, type Rival } from '@/store/profile';
+import { HOUSE_BET, useProfile } from '@/store/profile';
 import { Coin, Frame, Logo, NeonButton, Spark } from '@/ui/Hud';
 
 const TIERS: { id: Difficulty; name: string }[] = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
@@ -29,11 +29,11 @@ export function Home({ go, playHouse, resume }: { go: (s: Screen) => void; playH
         <h1 className="title">CHOOSE YOUR BET</h1>
         <div className="bets">
           <Bet
-            art="coins-stack" versus="HOUSE" about="Challenge the dealer" rival="house" onBet={playHouse}
+            art="coins-stack" versus="HOUSE" about="Challenge the dealer" bet={HOUSE_BET[difficulty]} onBet={playHouse}
             choice={<Choice label="House difficulty" options={TIERS} value={difficulty} onChange={(id) => update({ difficulty: id })} />}
           />
           <Bet
-            art="coins-pile" versus="PLAYER" about="Challenge another player" rival="player" onBet={() => go(rival)}
+            art="coins-pile" versus="PLAYER" about="Challenge another player" onBet={() => go(rival)}
             choice={<Choice label="Match type" options={RIVALS} value={rival} onChange={setRival} />}
           />
         </div>
@@ -50,16 +50,10 @@ export function Home({ go, playHouse, resume }: { go: (s: Screen) => void; playH
   );
 }
 
-/** 250,000 becomes 250K, so every bet fits its button. */
-const short = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e5 ? `${n / 1e3}K` : n.toLocaleString());
-
-function Bet({ art, versus, about, rival, choice, onBet }: {
-  art: string; versus: string; about: string; rival: Rival; choice: ReactNode; onBet: () => void;
+function Bet({ art, versus, about, bet, choice, onBet }: {
+  art: string; versus: string; about: string; bet?: number; choice: ReactNode; onBet: () => void;
 }) {
-  const { bets, coins, update } = useProfile();
-  const bet = affordable(bets[rival], coins);
-  const at = BETS.indexOf(bet);
-  const step = (by: number) => update({ bets: { ...bets, [rival]: BETS[at + by]! } });
+  const short = bet !== undefined && useProfile.getState().coins < bet;
   return (
     <Frame className="bet">
       <svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid slice" className="bet-lines" fill="none" stroke="#b99a4a" strokeWidth=".5" aria-hidden>
@@ -67,13 +61,11 @@ function Bet({ art, versus, about, rival, choice, onBet }: {
       </svg>
       <img src={`/art/${art}.webp`} alt="" draggable={false} className="bet-art" />
       <h2 className="versus"><Spark className="h-3 w-3" /><span><small>VS</small> {versus}</span><Spark className="h-3 w-3" /></h2>
-      <p className="bet-about">{about}</p>
+      <p className="bet-about">{short ? 'Not enough coins for this level' : about}</p>
       {choice}
-      <div className="bet-size">
-        <button aria-label={`Smaller bet against ${versus.toLowerCase()}`} disabled={at <= 0} onClick={() => step(-1)}>−</button>
-        <NeonButton onClick={onBet} disabled={!bet} aria-label={`Bet ${bet.toLocaleString()} against ${versus.toLowerCase()}`}>BET<Coin />{short(bet)}</NeonButton>
-        <button aria-label={`Bigger bet against ${versus.toLowerCase()}`} disabled={at < 0 || !(BETS[at + 1]! <= coins)} onClick={() => step(1)}>+</button>
-      </div>
+      {bet === undefined ? <NeonButton onClick={onBet}>CHOOSE A TABLE</NeonButton> : (
+        <NeonButton onClick={onBet} disabled={short} aria-label={`Bet ${bet.toLocaleString()} against ${versus.toLowerCase()}`}>BET<Coin />{bet.toLocaleString()}</NeonButton>
+      )}
     </Frame>
   );
 }

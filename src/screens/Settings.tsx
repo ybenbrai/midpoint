@@ -51,7 +51,7 @@ export function Settings({ onBack, go }: { onBack: () => void; go: (s: Screen) =
       )}
 
       <Heading>Cards</Heading>
-      <p className="-mt-1 mb-3 text-muted">Used against the House and in rooms you create. When you join someone else's table, you play with their cards, table and numbers.</p>
+      <p className="-mt-1 mb-3 text-muted">Used against the House and in rooms you create. When you join someone else's room, you play with their cards and numbers. Online, the venue decides the table.</p>
       <div role="radiogroup" aria-label="Cards" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {DECKS.map((d) => (
           <button key={d.id} role="radio" aria-checked={deck === d.id} aria-label={d.name} className="deck-option" onClick={() => update({ deck: d.id })}>

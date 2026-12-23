@@ -78,6 +78,14 @@ describe('private rooms', () => {
   });
 });
 
+it('shows what a room costs before anyone joins', async () => {
+  const { code } = await send(A, { op: 'create', venue: 'circuit' });
+  expect(await send(B, { op: 'find', code })).toEqual({ venue: 'circuit', host: 'Ada' });
+  await expect(send(A, { op: 'find', code })).rejects.toThrow('your own room');
+  await send(A, { op: 'cancel' });
+  await expect(send(B, { op: 'find', code })).rejects.toThrow('No open room');
+});
+
 it('lets players report only someone they played', async () => {
   const { id, code } = await send(A, { op: 'create' });
   await send(B, { op: 'join', code });
@@ -98,6 +106,17 @@ describe('ranked', () => {
     const { rows } = await db.query<any>('select elo, ranked_wins w, ranked_losses l from profiles where id in ($1,$2) order by id', [A, B]);
     expect(rows[v.winner!]).toEqual({ elo: 1016, w: 1, l: 0 });
     expect(rows[1 - v.winner!]).toEqual({ elo: 984, w: 0, l: 1 });
+  });
+
+  it('matches only players in the same venue, at that venue\'s table', async () => {
+    expect(await send(C, { op: 'queue', venue: 'lotus' })).toEqual({ matchId: null });
+    expect(await send(D, { op: 'queue', venue: 'midnight' })).toEqual({ matchId: null });
+    // D moves on to where C is waiting.
+    const { matchId } = await send(D, { op: 'queue', venue: 'lotus' });
+    const { rows } = await db.query('select venue, tabletop from match_views where match_id = $1', [matchId]);
+    expect(rows).toEqual([{ venue: 'lotus', tabletop: 'lotus' }, { venue: 'lotus', tabletop: 'lotus' }]);
+    await send(C, { op: 'resign', matchId });
+    await expect(send(C, { op: 'queue', venue: 'nowhere' })).rejects.toThrow('Unknown venue');
   });
 
   it('only lets a win be claimed after the clock runs out', async () => {
@@ -148,10 +167,10 @@ describe('card decks, tables and numbers', () => {
   const seen = async (match: string, user: string) =>
     (await db.query<any>('select deck, tabletop, numbers, opponent from match_views where match_id=$1 and user_id=$2', [match, user])).rows[0]!;
 
-  it("both players get the host's deck, table and numbers, and they stay put if the host changes them mid-match", async () => {
-    await look(C, 'ember', 'frost-12', 'hive', 'crystal', '#7c33eb');
+  it("both players get the host's deck and numbers, and the room's venue, and they stay put if the host changes them mid-match", async () => {
+    await look(C, 'ember', 'frost-12', 'midnight', 'crystal', '#7c33eb');
     await look(D, 'jade', 'neon-11', 'lotus', 'petal', '#6af09c');
-    const { code } = await send(C, { op: 'create' });
+    const { code } = await send(C, { op: 'create', venue: 'hive' });
     const { matchId } = await send(D, { op: 'join', code });
     await look(C, 'neon', 'frost-12', 'circuit', 'visor', '#ff332b');
     const mover = [C, D][(await view(matchId, C)).turn]!;

@@ -57,12 +57,15 @@ async function run(name, [width, height]) {
   if (await page.$$eval('[role=radio][aria-checked=true]', (r) => r.map((e) => e.getAttribute('aria-label') ?? e.textContent).join()) !== `${deck},${table},${numbers},Vivid violet 3,Match cardsIn use,Hollow Choir`) errors.push('settings were not remembered');
   await page.click('[aria-label=Back]');
   await click('Easy');
-  // Bets grow as far as the balance allows, and no further.
-  for (let i = 0; i < 4; i++) await page.click('[aria-label="Bigger bet against house"]');
-  if (!(await page.$('[aria-label="Bigger bet against house"]:disabled')) || !(await page.$('[aria-label="Bet 100,000 against house"]'))) errors.push('the biggest bet is not the balance');
-  await shot('bets'); await overflow('bets');
-  await page.click('[aria-label="Smaller bet against house"]');
-  await click('BET50,000');
+  // Each level has its own price, and richer venues stay shut until the balance covers them.
+  for (const [level, bet] of [['Medium', '2,000'], ['Hard', '5,000'], ['Easy', '500']]) { await click(level); await sleep(30); if (!(await page.$(`[aria-label="Bet ${bet} against house"]`))) errors.push(`${level} does not cost ${bet}`); }
+  await click('CHOOSE A TABLE'); await sleep(400); await shot('venues'); await overflow('venues');
+  if (await page.$('.venue')) {
+    const open = await page.$$eval('.venue:not(:disabled)', (v) => v.length);
+    if (open !== 3) errors.push(`${open} venues are open with 10,000 coins`);
+  }
+  await page.click('[aria-label=Back]');
+  await click('BET500');
   await sleep(900);
   await page.waitForFunction(() => !document.querySelector('.invisible'), { timeout: 8000 });
   const open = await page.$$eval('[aria-label$="hand"]:not([aria-label="Your hand"]) [role=img]', (c) => c.map((e) => e.getAttribute('aria-label')));
@@ -84,7 +87,7 @@ async function run(name, [width, height]) {
       const table = () => page.evaluate(() => [...document.querySelectorAll('[data-slot], [aria-label="Your hand"] button')].map((e) => e.getAttribute('aria-label').replace(/\. (Play|Steal).*/, '')).join());
       const before = await table();
       await page.reload(); await page.waitForSelector('h1'); await shot('continue');
-      if (!(await page.$('[aria-label="Balance 50,000"]'))) errors.push('the bet did not leave the balance'); await overflow('continue');
+      if (!(await page.$('[aria-label="Balance 9,500"]'))) errors.push('the bet did not leave the balance'); await overflow('continue');
       await click('Continue your match'); await page.waitForSelector('[aria-label="Your hand"]'); await sleep(900);
       if ((await table()) !== before) errors.push(`the match changed after a restart: ${before} / ${await table()}`);
       resumed = true;
@@ -172,7 +175,7 @@ async function run(name, [width, height]) {
   else {
     const won = (await page.$eval('[role=dialog]', (d) => d.textContent)).includes('YOU WIN');
     await click('Leave table'); await sleep(200);
-    if (!(await page.$(`[aria-label="Balance ${won ? '150,000' : '50,000'}"]`))) errors.push(`wrong balance after a ${won ? 'win' : 'loss'}`);
+    if (!(await page.$(`[aria-label="Balance ${won ? '10,500' : '9,500'}"]`))) errors.push(`wrong balance after a ${won ? 'win' : 'loss'}`);
     await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('match missing from history');
     await page.reload(); await page.waitForSelector('h1'); await sleep(200); await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('history lost on reload'); }
   await context.close();

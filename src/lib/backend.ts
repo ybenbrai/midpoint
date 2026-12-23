@@ -33,7 +33,8 @@ export interface Opponent {
 
 export interface MatchRow {
   mode: 'private' | 'ranked';
-  /** The host's cards, table and numbers, fixed when the match starts. */
+  venue: string;
+  /** The host's cards and numbers, and the venue's table, fixed when the match starts. */
   deck: string;
   tabletop: string;
   numbers: string;
@@ -63,7 +64,7 @@ export async function ensureSession(name: string): Promise<void> {
 
 export async function fetchMatch(matchId: string): Promise<MatchRow | null> {
   const { data, error } = await client()
-    .from('match_views').select('mode, deck, tabletop, numbers, view, opponent, deadline').eq('match_id', matchId).maybeSingle();
+    .from('match_views').select('mode, venue, deck, tabletop, numbers, view, opponent, deadline').eq('match_id', matchId).maybeSingle();
   if (error) throw error;
   return data as MatchRow | null;
 }

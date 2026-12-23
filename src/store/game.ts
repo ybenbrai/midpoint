@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  applyAction, createGame, forfeit, other, viewFor,
+  applyAction, createGame, forfeit, other, venueOf, viewFor,
   type Action, type GameState, type PlayerView,
 } from '@engine';
 import { chooseAction, type Difficulty } from '@/game/ai';
@@ -12,7 +12,7 @@ import { storage } from '@/lib/storage';
 import { callMatch, findUnfinished, reportOpponent, watchMatch, type Opponent } from '@/lib/backend';
 import { MATCH_TABLE, preloadNumbers } from '@/game/numbers';
 import { DEFAULT_TABLE, preloadTable } from '@/game/tables';
-import { useProfile } from './profile';
+import { HOUSE_BET, useProfile } from './profile';
 
 type Mode = 'ai' | 'private' | 'ranked';
 
@@ -136,16 +136,16 @@ export const useTable = create<TableState>((set, get) => {
     mode: 'ai', view: null, opponent: { name: '', cardBack: 'house', avatar: HOUSE_AVATAR }, deck: DEFAULT_DECK, tabletop: DEFAULT_TABLE, numbers: MATCH_TABLE,
     deadline: null, selected: null, pending: false, error: null, unfinished: null, bet: 0,
 
-    playHouse: (difficulty) => sitWithHouse({ state: createGame(Math.random), difficulty, bet: useProfile.getState().placeBet('house') }),
+    playHouse: (difficulty) => sitWithHouse({ state: createGame(Math.random), difficulty, bet: useProfile.getState().placeBet(HOUSE_BET[difficulty]) }),
 
     playOnline: (id) => {
       reset();
       matchId = id;
-      const watch = watchMatch(id, ({ view, mode, deck, tabletop, numbers, opponent, deadline }) => {
+      const watch = watchMatch(id, ({ view, mode, venue, deck, tabletop, numbers, opponent, deadline }) => {
         if (matchId !== id) return;
         if (!get().view) {
           if (placed?.matchId !== id) {
-            placed = { matchId: id, bet: useProfile.getState().placeBet('player') };
+            placed = { matchId: id, bet: useProfile.getState().placeBet(venueOf(venue).entry) };
             void storage.setItem(SAVED_BET, JSON.stringify(placed));
           }
           set({ bet: placed.bet });

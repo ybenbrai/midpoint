@@ -49,13 +49,16 @@ try {
   check('guest sign-in', !joined.error, joined.error?.message);
   made.push(guest);
   check("guests can't play ranked", !!(await call(guest, { op: 'queue' })).error);
-  const room = await call(a.db, { op: 'create' });
+  const room = await call(a.db, { op: 'create', venue: 'midnight' });
   check('create a room', /^\d{4}$/.test(room.code), room.error);
+  const price = await call(guest, { op: 'find', code: room.code });
+  check('a room shows its venue', price.venue === 'midnight' && price.host === 'Ann', price.error);
   const match = await call(guest, { op: 'join', code: room.code });
   check('join by code', match.matchId === room.id, match.error);
-  const view = async (db) => (await db.from('match_views').select('view, opponent').eq('match_id', room.id).single()).data;
+  const view = async (db) => (await db.from('match_views').select('view, opponent, venue, tabletop').eq('match_id', room.id).single()).data;
   const [va, vg] = await Promise.all([view(a.db), view(guest)]);
   check('both see the match, not the deck', va?.view.hand.length === 4 && vg?.view.deckCount > 0 && !JSON.stringify(va).includes('"deck":'));
+  check('the venue decides the table', va?.venue === 'midnight' && vg?.tabletop === 'midnight');
   check('names are shown', va?.opponent.name === 'Test Guest' && vg?.opponent.name === 'Ann');
   check("others can't see the match", (await b.db.from('match_views').select('view').eq('match_id', room.id)).data?.length === 0);
 
@@ -78,6 +81,8 @@ try {
   check('resign', !(await call(guest, { op: 'resign', matchId: room.id })).error);
 
   // Ranked: two accounts find each other, and the rating follows the result.
+  await call(a.db, { op: 'queue', venue: 'tidewater' });
+  check('different venues are not matched', !(await call(b.db, { op: 'queue', venue: 'lotus' })).matchId);
   let ranked = null;
   for (let i = 0; i < 6 && !ranked; i++) for (const p of [a, b]) ranked ??= (await call(p.db, { op: 'queue' })).matchId ?? null;
   check('ranked finds an opponent', !!ranked);

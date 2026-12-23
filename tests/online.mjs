@@ -46,7 +46,8 @@ const api = createServer(async (req, res) => {
       });
     }
     if (url.pathname === '/rest/v1/match_views') {
-      const { rows } = await db.query('select mode, deck, tabletop, numbers, view, opponent, deadline from match_views where match_id=$1 and user_id=$2',
+      if (!url.searchParams.has('match_id')) return send(200, []); // looking for an unfinished match
+      const { rows } = await db.query('select mode, venue, deck, tabletop, numbers, view, opponent, deadline from match_views where match_id=$1 and user_id=$2',
         [url.searchParams.get('match_id').slice(3), userOf(req)]);
       return send(200, rows);
     }
@@ -102,16 +103,21 @@ try {
   };
   await look(a, 'Ember', 'Hive', 'Crystal', 'Classic violet 3', 'Frostbound Queen', 'Hosty');
   await look(b, 'Celestial', 'Lotus', 'Cogwork', 'Classic green 2', 'Neon Jack', 'Joiner');
-  await click(a, 'BET15,000'); await click(b, 'BET15,000');
+  for (const p of [a, b]) await p.evaluate(() => { const k = 'CapacitorStorage.midpoint.profile'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), coins: 6_000_000 })); });
+  await Promise.all([a, b].map(async (p) => { await p.reload(); await p.waitForSelector('h1'); }));
+  await click(a, 'CHOOSE A TABLE'); await click(b, 'CHOOSE A TABLE');
   await sleep(100);
   await b.type('#code', '9'); // too short, so joining must stay disabled
-  if (await click(b, 'Join room')) errors.push('could join with a 1-digit code');
-  await click(a, 'Create a room');
+  if (await click(b, 'Find room')) errors.push('could join with a 1-digit code');
+  await a.click('[aria-label^="The Hive"]');
   const code = await (await a.waitForFunction(() => document.body.innerText.match(/\b\d{4}\b/)?.[0], { timeout: 8000 })).jsonValue();
   await a.screenshot({ path: `${shots}/online-room.png` });
   await b.$eval('#code', (e) => e.select());
   await b.type('#code', code);
-  await click(b, 'Join room');
+  await click(b, 'Find room');
+  await b.waitForFunction(() => document.body.innerText.includes('Hosty invites you'), { timeout: 8000 });
+  await b.screenshot({ path: `${shots}/online-invite.png` });
+  await click(b, 'Pay and play');
   await Promise.all([a, b].map((p) => p.waitForSelector('[data-track]', { timeout: 10000 })));
 
   // Both play with the host's cards at the host's table, and each sees the other's name and avatar.
@@ -160,6 +166,7 @@ try {
   await click(b, 'LEAVE'); await sleep(100); await click(b, 'Resign');
   await a.waitForFunction(() => document.querySelector('[role=dialog]')?.textContent.includes('YOU WIN'), { timeout: 8000 });
   await b.waitForFunction(() => document.querySelector('[role=dialog]')?.textContent.includes('YOU LOSE'), { timeout: 8000 });
+  for (const [p, coins] of [[a, '11,000,000'], [b, '1,000,000']]) { await click(p, 'Leave table'); await sleep(300); if (!(await p.$(`[aria-label="Balance ${coins}"]`))) errors.push(`balance should be ${coins}`); }
   failed = errors.length > 0;
   console.log(`online: room ${code}, ${moves} moves, resignation seen by both`);
 } catch (e) {

@@ -37,6 +37,9 @@ export function Frame({ children, className = '' }: { children: ReactNode; class
 /** Play-money mark: a cut shard. */
 export const Coin = () => <img src="/art/coin.webp" alt="" draggable={false} className="coin" />;
 
+/** 2500000 becomes 2.5M. */
+export const brief = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e5 ? `${n / 1e3}K` : n.toLocaleString());
+
 export const Logo = () => (
   <div className="logo"><Spark className="h-5 w-5" /><span>MIDPOINT</span><Spark className="h-5 w-5" /></div>
 );
