@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { closeAccount, gate, handle, type MatchRequest, type Rpc } from '../supabase/functions/_shared/service.ts';
+import { totalsOf } from '@/game/totals';
 import type { PlayerView } from '@engine';
 import { chooseAction, levelAt, missionsFor, rankAt, today, xpAt, TOURNAMENT } from '@engine';
 
@@ -423,6 +424,19 @@ describe('tournaments', () => {
     const t = await send(C, { op: 'tour', id });
     expect([t.status, t.matchId]).toEqual(['done', null]);
   });
+});
+
+it('counts every match for the profile, and the longest run of wins', async () => {
+  const G = '00000000-0000-0000-0000-0000000000aa';
+  await db.query('insert into auth.users values ($1, $2)', [G, '{"name":"Gus"}']);
+  expect(await send(G, { op: 'stats' })).toEqual({ wins: 0, losses: 0, midpoints: 0, best: 0, streak: 0 });
+  const games = [...'WWLWWWLLW'].map((x) => x === 'W');
+  for (const [i, won] of games.entries())
+    await db.query(`insert into match_history (user_id, id, mode, opponent, won, my_score, their_score, midpoints, played_at) values ($1, gen_random_uuid(), 'ranked', 'X', $2, $3, 1, 2, now() - make_interval(hours => $4))`, [G, won, 10 + i, 100 - i]);
+  expect(await send(G, { op: 'stats' })).toEqual({ wins: 6, losses: 3, midpoints: 18, best: 18, streak: 3 });
+  const here = games.map((won, i) => ({ id: `${i}`, mode: 'ranked' as const, opponent: 'X', won, my_score: 10 + i, their_score: 1, midpoints: 2, played_at: '' }));
+  expect(totalsOf(here.reverse())).toEqual({ wins: 6, losses: 3, midpoints: 18, best: 18, streak: 3 });
+  await expect(asUser(G, `select mp_stats('${A}')`)).rejects.toThrow('permission denied');
 });
 
 describe('protection', () => {

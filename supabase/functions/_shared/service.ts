@@ -14,6 +14,7 @@ export interface User {
 
 export type MatchRequest =
   | { op: 'sync' }
+  | { op: 'stats' }
   | { op: 'import'; coins: number }
   | { op: 'daily' }
   | { op: 'mission'; id: string }
@@ -223,6 +224,9 @@ export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest):
   switch (req.op) {
     case 'sync':
       return sync();
+
+    case 'stats':
+      return rpc('mp_stats', { p_uid: user.id });
 
     case 'import': {
       const coins = Math.floor(Number(req.coins));

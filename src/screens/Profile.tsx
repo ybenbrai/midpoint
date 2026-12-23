@@ -1,14 +1,20 @@
+import { useEffect, useState } from 'react';
 import { avatarSrc } from '@/game/decks';
 import { locale, nameOf, t } from '@/lib/i18n';
-import { supabase } from '@/lib/backend';
-import { statsOf, useProfile } from '@/store/profile';
+import { callMatch, supabase } from '@/lib/backend';
+import { totalsOf, type Totals } from '@/game/totals';
+import { useProfile } from '@/store/profile';
 import { DeleteGuest, NewPassword, SignIn, SignedIn } from './Account';
 import { LevelBar, RankCard } from '@/ui/Progress';
 import { Sheet } from '@/ui/Sheet';
 
 export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings: () => void }) {
   const { name, avatar, history, account, coins, recovering, deviceCoins, wallet, noAccount } = useProfile();
-  const stats = statsOf(history);
+  const [counted, setCounted] = useState<Totals | null>(null);
+  const known = wallet !== null;
+  useEffect(() => { if (known) void callMatch<Totals>({ op: 'stats' }).then(setCounted, () => {}); else setCounted(null); }, [known, account?.id]);
+  const stats = counted ?? totalsOf(history), played = stats.wins + stats.losses;
+  const show = (n: number) => n.toLocaleString(locale());
   // Someone without an account came here to log in, so for them it goes first.
   const accountPart = (
     <>
@@ -30,8 +36,8 @@ export function Profile({ onBack, onSettings }: { onBack: () => void; onSettings
       {noAccount && accountPart}
       {supabase && <LevelBar className="mt-6" />}
       {account && <div className="mt-5"><RankCard elo={account.elo} /></div>}
-      <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
-        {([['Wins', stats.wins], ['Losses', stats.losses], ['Midpoints', stats.midpoints], ...(supabase ? [['Balance', coins.toLocaleString(locale())]] : []),
+      <dl className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-3">
+        {([['Wins', show(stats.wins)], ['Losses', show(stats.losses)], ['Win rate', played ? (stats.wins / played).toLocaleString(locale(), { style: 'percent' }) : '–'], ['Best streak', show(stats.streak)], ['Best score', show(stats.best)], ['Midpoints', show(stats.midpoints)], ...(supabase ? [['Balance', coins.toLocaleString(locale())]] : []),
           ...(account ? [['Rating', account.elo], ['Ranked', `${account.ranked_wins}–${account.ranked_losses}`]] : [])] as [string, string | number][])
           .map(([label, value]) => (
             <div key={label} className="flex flex-col-reverse">

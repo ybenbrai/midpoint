@@ -209,7 +209,7 @@ try {
 
   // A guest who registers keeps everything.
   await a.click('.me'); await a.type('[type=email]', 'a@example.com'); await a.type('[aria-label=Password]', 'long-enough'); await click(a, 'Create account');
-  await see(a, 'Logged in as a@example.com'); await see(a, '10,998,000'); await see(a, 'Joiner'); await fits(a, 'profile');
+  await see(a, 'Logged in as a@example.com'); await see(a, '10,998,000'); await see(a, 'Joiner'); await see(a, 'Best streak'); await fits(a, 'profile');
   await a.click('[aria-label=Back]'); await click(a, 'Ranks'); await see(a, 'Every rank has three steps'); await fits(a, 'ranks');
   };
   // Two registered players in a ranked match: the winner goes from Wood 1 to Bronze 3, and Wood loses nothing.
