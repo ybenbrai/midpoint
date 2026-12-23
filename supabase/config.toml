@@ -13,3 +13,7 @@ enable_confirmations = false
 [functions.match]
 # The function checks the user's token itself with auth.getUser().
 verify_jwt = false
+
+[functions.admin]
+# Checks the token, and then that the account is in the admins table.
+verify_jwt = false

@@ -9,10 +9,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "sync": "npm run build && cap sync",
+    "sync": "NO_ADMIN=1 npm run build && cap sync",
     "ios": "npm run sync && cap open ios",
     "android": "npm run sync && cap open android",
-    "test:browser": "node tests/play.mjs && node tests/online.mjs",
+    "test:browser": "node tests/play.mjs && node tests/online.mjs && node tests/admin.mjs",
     "art": "node art/render.mjs"
   },
   "dependencies": {

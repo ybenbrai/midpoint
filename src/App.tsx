@@ -15,6 +15,7 @@ import { Table } from '@/screens/Table';
 import { Tournament } from '@/screens/Tournament';
 import { tableOf } from '@/game/tables';
 import { useTable } from '@/store/game';
+import { countVisit } from '@/lib/visits';
 import { keepInTouch, useProfile } from '@/store/profile';
 
 export type Screen = 'home' | 'table' | 'room' | 'ranked' | 'profile' | 'settings' | 'leaderboard' | 'rewards' | 'friends' | 'tournament' | 'rules' | 'privacy' | 'terms';
@@ -29,6 +30,7 @@ export function App() {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [tour, setTour] = useState<string | null>(null);
   useEffect(keepInTouch, []);
+  useEffect(countVisit, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;

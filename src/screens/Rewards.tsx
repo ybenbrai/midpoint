@@ -10,14 +10,19 @@ import { Sheet } from '@/ui/Sheet';
 /** How many rewards can be collected right now. New players have their first daily one waiting. */
 export function rewardsWaiting(w: Wallet | null) {
   if (!w) return 1;
-  return (w.dailyReady ? 1 : 0) + missionsFor(today()).filter((m) => !w.claimed.includes(m.id) && (w.counters[m.counter] ?? 0) >= m.goal).length;
+  return (w.dailyReady ? 1 : 0) + w.events.filter((e) => e.live && e.gift > 0 && !e.collected).length + missionsFor(today()).filter((m) => !w.claimed.includes(m.id) && (w.counters[m.counter] ?? 0) >= m.goal).length;
+}
+
+export function timeLeft(until: string) {
+  const hours = Math.ceil((Date.parse(until) - Date.now()) / 3_600_000);
+  return hours > 48 ? `${Math.ceil(hours / 24)} days` : hours > 1 ? `${hours} hours` : 'Less than an hour';
 }
 
 export function Rewards({ onBack }: { onBack: () => void }) {
   const wallet = useProfile((s) => s.wallet);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const collect = async (req: { op: 'daily' } | { op: 'mission'; id: string }) => {
+  const collect = async (req: { op: 'daily' } | { op: 'gift'; id: string } | { op: 'mission'; id: string }) => {
     setBusy(true);
     setNote(null);
     const { connect, refreshWallet } = useProfile.getState();
@@ -42,6 +47,16 @@ export function Rewards({ onBack }: { onBack: () => void }) {
       {!supabase ? <p className="text-muted">Rewards need an online build of the game.</p> : (
         <>
           <LevelBar />
+          {wallet?.events.map((e) => (
+            <section key={e.id} className="event-card">
+              <div className="flex items-baseline justify-between gap-3"><h2 className="text-xl font-medium text-glow">{e.title}</h2><span className="shrink-0 text-sm text-muted">{e.live ? `${timeLeft(e.ends)} left` : `Starts in ${timeLeft(e.starts)}`}</span></div>
+              {e.message && <p className="mt-1">{e.message}</p>}
+              <ul className="perks">
+                {e.xp > 1 && <li>XP ×{e.xp}</li>}{e.coins > 0 && <li>+{e.coins}% coins on House and ranked wins</li>}{e.cup > 1 && <li>Tournament prizes ×{e.cup}</li>}
+              </ul>
+              {e.gift > 0 && <button className="btn-main mt-3 w-full" disabled={!e.live || e.collected || busy} onClick={() => collect({ op: 'gift', id: e.id })}>{e.collected ? 'Gift collected' : <>Collect<Coin />{e.gift.toLocaleString()}</>}</button>}
+            </section>
+          ))}
           <h2 className="mt-8 mb-1 text-xl font-medium">Daily reward</h2>
           <p className="mb-3 text-muted">Come back every day and it grows. Miss a day and it starts again.</p>
           <ol className="days">

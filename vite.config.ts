@@ -18,6 +18,10 @@ export default defineConfig({
     },
   },
   // Array.with / toSpliced are used in the engine, so target browsers that have them.
-  build: { target: ['chrome110', 'safari16', 'firefox115'] },
+  build: {
+    target: ['chrome110', 'safari16', 'firefox115'],
+    // The admin page is for the website only. The store apps are built without it (npm run sync).
+    rolldownOptions: { input: process.env.NO_ADMIN ? ['index.html'] : ['index.html', 'admin.html'] },
+  },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000, hookTimeout: 60_000 },
 });

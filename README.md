@@ -65,6 +65,16 @@ The server holds the deck and both hands and applies every move itself. Both han
 but the deck order never leaves the server. ELO changes only inside the database transaction that ends a ranked match. Coins, levels,
 missions and match history are written the same way, including matches against the House.
 
+## Admin panel
+
+`/admin.html` on the website shows visits, time played, players, matches and reports, and is where events are made.
+It is left out of the store apps. Log in with a normal account that is listed in the `admins` table. To add one, run this in
+Supabase's SQL editor:
+
+    insert into admins select id from auth.users where email = 'someone@example.com';
+
+Every request goes through the `admin` Edge Function, which checks that table first.
+
 ## Rules the original spec left open
 
 - A swap costs 1 point from your match score, and you need a point to spend. There is no limit per match.

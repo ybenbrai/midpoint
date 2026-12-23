@@ -6,7 +6,7 @@ import { supabase } from '@/lib/backend';
 import { useProfile } from '@/store/profile';
 import { Coin, Frame, Logo, NeonButton, Spark, brief } from '@/ui/Hud';
 import { Bar, Icon } from '@/ui/Progress';
-import { rewardsWaiting } from './Rewards';
+import { rewardsWaiting, timeLeft } from './Rewards';
 
 const TIERS: { id: Difficulty; name: string }[] = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
 const RIVALS: { id: 'room' | 'ranked'; name: string }[] = [{ id: 'room', name: 'Private room' }, { id: 'ranked', name: 'Ranked' }];
@@ -24,6 +24,8 @@ export function Home({ go, playHouse, practice, openRoom }: {
     try { await playHouse(); } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   const invite = wallet?.social.invites[0];
+  const running = wallet?.events.filter((e) => e.live) ?? [];
+  const event = running.find((e) => e.gift > 0 && !e.collected) ?? running[0];
   const asking = wallet?.social.friends.filter((f) => f.state === 'asks').length ?? 0;
   const bet = supabase ? HOUSE_BET[difficulty] : 0;
   return (
@@ -39,6 +41,14 @@ export function Home({ go, playHouse, practice, openRoom }: {
           <span className="min-w-0 flex-1">{invite.from} invites you to {venueOf(invite.venue).name}</span>
           <button className="btn-main" onClick={() => openRoom({ code: invite.code })}>See room</button>
         </div>
+      )}
+
+      {wallet?.banned && <div className="banner" role="alert">This account has been blocked, so it can't play for coins or online.</div>}
+      {event && !invite && (
+        <button className="banner event" onClick={() => go('rewards')}>
+          <span className="min-w-0 flex-1 text-left"><b className="block truncate text-glow">{event.title}</b><span className="block truncate text-sm">{event.gift > 0 && !event.collected ? 'Your gift is waiting' : event.message}</span></span>
+          <span className="text-sm text-muted">{timeLeft(event.ends)} left</span>
+        </button>
       )}
 
       <div className="my-auto py-2 sm:py-4">

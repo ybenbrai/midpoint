@@ -17,6 +17,7 @@ export type MatchRequest =
   | { op: 'import'; coins: number }
   | { op: 'daily' }
   | { op: 'mission'; id: string }
+  | { op: 'gift'; id: string }
   | { op: 'house'; level: Difficulty }
   | { op: 'create'; venue?: string; friend?: string }
   | { op: 'find'; code: string }
@@ -189,6 +190,10 @@ export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest):
     matchId: Object.values(t.matches).find((m) => m.status === 'active' && (m.p0 === user.id || m.p1 === user.id))?.id ?? null,
   });
 
+  if (['house', 'create', 'join', 'queue', 'tour_join', 'rematch', 'emote', 'befriend'].includes(req.op) && (await rpc('mp_banned', { p_uid: user.id }))) {
+    throw new UserError('This account has been blocked.');
+  }
+
   switch (req.op) {
     case 'sync':
       return sync();
@@ -210,6 +215,12 @@ export async function handle(rpc: Rpc, rng: Rng, user: User, req: MatchRequest):
       if (!mission) throw new UserError('That mission has ended.');
       const got = await rpc('mp_claim', { p_uid: user.id, p_mission: mission.id, p_counter: mission.counter, p_goal: mission.goal, p_coins: mission.coins, p_xp: mission.xp });
       if (!got) throw new UserError('That mission isn\'t finished yet.');
+      return got;
+    }
+
+    case 'gift': {
+      const got = UUID.test(String(req.id)) ? await rpc('mp_gift', { p_uid: user.id, p_event: req.id }) : null;
+      if (!got) throw new UserError('This gift has already been collected, or the event is over.');
       return got;
     }
 

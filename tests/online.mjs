@@ -1,13 +1,9 @@
-// Two browsers play each other online. The match service and SQL are the real ones;
-// this file only stands in for Supabase's HTTP layer. Realtime is absent, so it also
-// proves that the polling fallback works.
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { PGlite } from '@electric-sql/pglite';
+// Two browsers play each other online, against tests/stub.mjs. Realtime is absent there, so this
+// also proves that the polling fallback works.
+import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
-import { handle, UserError } from '../supabase/functions/_shared/service.ts';
+import { startStub } from './stub.mjs';
 
 const outDir = process.env.OUT ?? 'node_modules/.online-test';
 const shots = process.env.SHOTS ?? 'test-shots';
@@ -15,66 +11,7 @@ mkdirSync(shots, { recursive: true });
 process.env.VITE_SUPABASE_URL = 'http://localhost:4181';
 process.env.VITE_SUPABASE_ANON_KEY = 'test';
 
-const db = new PGlite();
-await db.exec(readFileSync('tests/supabase-stub.sql', 'utf8'));
-for (const file of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
-const rpc = async (name, args) => {
-  const keys = Object.keys(args);
-  const values = Object.values(args).map((v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v));
-  return (await db.query(`select public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`)}) as r`, values)).rows[0]?.r ?? null;
-};
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const userOf = (req) => { try { return JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url')).sub; } catch { return null; } };
-
-const emails = {};
-const api = createServer(async (req, res) => {
-  const send = (status, body) => {
-    res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' });
-    res.end(JSON.stringify(body));
-  };
-  if (req.method === 'OPTIONS') return send(200, {});
-  let raw = '';
-  for await (const chunk of req) raw += chunk;
-  const url = new URL(req.url, 'http://x');
-  try {
-    const session = (id, user) => {
-      const exp = Math.floor(Date.now() / 1000) + 3600;
-      return {
-        access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, exp, role: 'authenticated' })}.c2ln`,
-        refresh_token: id, token_type: 'bearer', expires_in: 3600, expires_at: exp, user: { id, user_metadata: {}, email: emails[id] ?? '', is_anonymous: !emails[id], ...user },
-      };
-    };
-    if (url.pathname === '/auth/v1/signup') {
-      const id = randomUUID();
-      await db.query('insert into auth.users values ($1, $2)', [id, JSON.stringify(JSON.parse(raw).data)]);
-      return send(200, session(id));
-    }
-    if (url.pathname === '/auth/v1/user' && req.method === 'PUT') { emails[userOf(req)] = JSON.parse(raw).email; return send(200, session(userOf(req)).user); }
-    if (url.pathname === '/auth/v1/token') return send(200, session(JSON.parse(raw).refresh_token));
-    if (url.pathname === '/auth/v1/settings') return send(200, { external: {} });
-    if (url.pathname === '/rest/v1/match_history') return send(200, (await db.query('select id, mode, opponent, won, my_score, their_score, midpoints, played_at from match_history where user_id=$1', [userOf(req)])).rows);
-    if (url.pathname === '/rest/v1/match_views') {
-      const { rows } = await db.query(`select ${url.searchParams.get('select')} from match_views where match_id=$1 and user_id=$2`,
-        [url.searchParams.get('match_id').slice(3), userOf(req)]);
-      return send(200, rows);
-    }
-    if (url.pathname === '/rest/v1/profiles' && req.method === 'PATCH') {
-      const { name, card_back, deck, tabletop, numbers, flame, avatar } = JSON.parse(raw);
-      await db.query('update profiles set name=$2, card_back=$3, deck=$4, avatar=$5, tabletop=$6, numbers=$7, flame=$8 where id=$1', [userOf(req), name, card_back, deck, avatar, tabletop, numbers, flame]);
-      return send(200, []);
-    }
-    if (url.pathname === '/rest/v1/profiles') {
-      const id = url.searchParams.get('id')?.slice(3);
-      const { rows } = await db.query(`select ${url.searchParams.get('select')} from profiles where ${id ? 'id = $1' : '$1::text is null and ranked_wins + ranked_losses > 0'}`, [id ?? null]);
-      return send(200, id ? rows[0] : rows);
-    }
-    if (url.pathname === '/functions/v1/match') return send(200, await handle(rpc, Math.random, { id: userOf(req), isGuest: !emails[userOf(req)] }, JSON.parse(raw)));
-    send(404, {});
-  } catch (e) {
-    if (!(e instanceof UserError)) console.error(e);
-    send(e instanceof UserError ? 400 : 500, { error: e.message });
-  }
-}).listen(4181);
+const { db, api } = await startStub(4181);
 
 await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } });
 const web = await preview({ logLevel: 'error', preview: { port: 4180 }, build: { outDir } });

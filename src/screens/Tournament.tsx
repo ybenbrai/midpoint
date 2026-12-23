@@ -8,7 +8,9 @@ import { Coin } from '@/ui/Hud';
 import { Sheet } from '@/ui/Sheet';
 
 export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null; onEnter: (id: string | null) => void; onBack: () => void; onMatch: (id: string) => void }) {
-  const coins = useProfile((s) => s.coins);
+  const { coins, wallet } = useProfile();
+  const boost = Math.max(1, ...(wallet?.events ?? []).filter((e) => e.live).map((e) => e.cup));
+  const prizes = TOURNAMENT.prizes.map((p) => p * boost);
   const [t, setT] = useState<TourView | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -68,8 +70,8 @@ export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null
         <>
           <p className="text-lg">Eight players, three rounds, one winner. Lose once and you're out.</p>
           <dl className="mt-5 grid grid-cols-3 gap-3 text-center">
-            {[['Entry', TOURNAMENT.entry], ['Winner', TOURNAMENT.prizes[0]], ['Finalist', TOURNAMENT.prizes[1]]].map(([label, n]) => (
-              <div key={label} className="border border-line bg-raised py-3"><dt className="text-muted">{label}</dt><dd className="mt-1 text-lg font-medium"><Coin />{n!.toLocaleString()}</dd></div>
+            {[['Entry', TOURNAMENT.entry], ['Winner', prizes[0]], ['Finalist', prizes[1]]].map(([label, n]) => (
+              <div key={label} className="border border-line bg-raised py-3"><dt className="text-muted">{label}</dt><dd className="mt-1 text-lg font-medium"><Coin />{Number(n).toLocaleString()}</dd></div>
             ))}
           </dl>
           <p className="mt-4 text-muted">It starts after {TOURNAMENT.fillSeconds} seconds. Seats nobody has taken by then go to computer players, marked "bot".</p>
@@ -88,7 +90,7 @@ export function Tournament({ id, onEnter, onBack, onMatch }: { id: string | null
               : champion !== null ? (champion === you ? 'You won the tournament!' : `${t.seats[champion]!.name} won the tournament`)
               : out ? 'You\'re out. Well played.' : t.matchId ? 'Your match is starting' : 'Waiting for the other matches'}
           </p>
-          {champion !== null && (champion === you || (b![2]!.includes(you))) && <p className="mb-5 text-center text-glow">+<Coin />{TOURNAMENT.prizes[champion === you ? 0 : 1].toLocaleString()}</p>}
+          {champion !== null && (champion === you || (b![2]!.includes(you))) && <p className="mb-5 text-center text-glow">+<Coin />{prizes[champion === you ? 0 : 1]!.toLocaleString()}</p>}
           <div className="bracket">
             {(b ?? [t.seats.map((_, i) => i)]).slice(0, 3).map((round, r) => (
               <section key={r}>

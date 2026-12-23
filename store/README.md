@@ -66,7 +66,9 @@ The same answers work for Apple's privacy labels and Google's data safety form. 
 | Email address | Only with an account | Logging in | Yes |
 | Name (display name) | Online play | Shown to opponents | Yes |
 | User ID | Online play | Running matches | Yes |
-| Gameplay (results, rating) | Online play | Rating and leaderboard | Yes |
+| Gameplay (results, rating, coins, friends) | Online play | Rating, progress and friends | Yes |
+| Product interaction (visits, time played) | When online | Analytics, our own only | Yes, once the player has an account or guest account |
+| Other diagnostic data (device type, language, version) | When online | Analytics, our own only | Same |
 
 **For Apple's reviewer:** the game can be played without an account. Create a test account and give its email and password in the review notes.
 

@@ -38,12 +38,16 @@ export interface Earned { xp: number; coins: number; level: number; levelUp: boo
 
 export interface Friend { id: string; name: string; avatar: string; elo: number; xp: number; online: boolean; state: 'friend' | 'asked' | 'asks' }
 
+/** Something an admin has planned: bonuses, a gift, or only news. */
+export interface GameEvent { id: string; title: string; message: string; starts: string; ends: string; live: boolean; xp: number; coins: number; cup: number; gift: number; collected: boolean }
+
 /** This player's side of the server: coins, progress and friends. */
 export interface Wallet {
   coins: number; xp: number; elo: number; wins: number; losses: number; season: string;
   lastSeason: { season: string; elo: number; coins: number } | null;
   friendCode: string; imported: boolean; tournament: string | null;
   streak: number; dailyReady: boolean; counters: Counters; claimed: string[];
+  banned: boolean; events: GameEvent[];
   social: { friends: Friend[]; invites: { code: string; venue: string; from: string }[] };
 }
 

@@ -340,7 +340,7 @@ function Result({ view, onLeave }: { view: PlayerView; onLeave: () => void }) {
   return (
     <Dialog label="Match result" delay={view.last ? 2.3 : 0}>
       <h2 className="title !text-5xl">{won ? 'YOU WIN' : 'YOU LOSE'}</h2>
-      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{bet.toLocaleString()}</p>}
+      {bet > 0 && <p className={`mt-1 text-center text-lg ${won ? 'text-neon' : 'text-crimson'}`}>{won ? '+' : '−'}<Coin />{(won && result ? result.coins - bet : bet).toLocaleString()}</p>}
       {result?.elo !== undefined && <p className="text-center">Rating {result.elo >= 0 ? '+' : '−'}{Math.abs(result.elo)}</p>}
       {reason && <p className="mt-1 text-center text-muted">{reason}</p>}
       {rescued && <p className="mt-1 text-center text-muted">You ran low, so the House staked you back to {coins.toLocaleString()}.</p>}

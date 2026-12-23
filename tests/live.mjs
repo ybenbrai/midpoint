@@ -118,7 +118,7 @@ try {
   const { data: upgraded, error: refused } = await guest.auth.updateUser({ email: `midpoint-test-${randomUUID().slice(0, 8)}@example.com`, password: randomUUID() });
   await guest.auth.refreshSession();
   const after = await wallet(guest);
-  check('a guest who registers keeps coins and friends', !!upgraded?.user?.email && after.friendCode === before.friendCode && after.coins >= 12500, refused?.message ?? `${upgraded?.user?.email} ${after.coins}`);
+  check('a guest who registers keeps coins and friends', !!upgraded?.user?.email && after.friendCode === before.friendCode && after.coins === 10000, refused?.message ?? `${upgraded?.user?.email} ${after.coins}`);
 
   // Ranked: two accounts find each other, and the rating follows the result.
   await call(a.db, { op: 'queue', venue: 'midnight' });

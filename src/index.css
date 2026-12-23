@@ -89,6 +89,9 @@
   .dock button:hover { color: #fff; background: rgb(53 189 245 / 0.14); }
   .badge { position: absolute; top: 1px; left: calc(50% + 7px); min-width: 18px; padding: 0 5px; border-radius: 9px; background: #d92f43; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
   .banner { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 520px; margin: 12px auto 0; padding: 8px 8px 8px 16px; border: 1px solid #35bdf5; background: rgb(3 12 20 / 0.92); box-shadow: 0 0 16px rgb(30 160 255 / 0.4); }
+  .event { cursor: pointer; border-color: var(--color-brass); box-shadow: 0 0 16px rgb(185 154 74 / 0.35); padding: 8px 16px; }
+  .event-card { margin-top: 24px; padding: 14px 16px; border: 1px solid var(--color-brass); background: rgb(20 16 8 / 0.75); }
+  .perks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .perks li { padding: 3px 10px; border-radius: 99px; background: rgb(236 213 140 / 0.14); color: var(--color-glow); font-size: 14px; }
   .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
   .days li { display: grid; justify-items: center; gap: 3px; padding: 8px 2px; border: 1px solid var(--color-line); background: rgb(13 19 28 / 0.85); font-size: 14px; }
   .days .coin { margin: 0; width: 26px; height: 26px; }
