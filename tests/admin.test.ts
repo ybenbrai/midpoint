@@ -65,7 +65,10 @@ describe('visits and time', () => {
     await db.query(`update matches set created_at = now() - interval '4 minutes' where id = $1`, [matchId]);
     expect((await admin({ op: 'matches' }))[0]).toMatchObject({ status: 'active', name0: 'Ann', name1: 'The House (easy)' });
     await play(ANN, { op: 'abandon' });
+    // Opened and closed at once: not worth counting.
+    await db.query(`insert into visits (id, last_at, platform, device, language, version) values (gen_random_uuid(), now() - interval '5 minutes', 'web', 'desktop', 'sr', '1')`);
     const o = await admin({ op: 'overview', days: 7 });
+    expect(Object.keys(o.languages)).toEqual(['fr']);
     expect(o).toMatchObject({ now: 1, players: 3, current: { visits: 1, active: 1, seconds: 105, new: 3, matches: 1 }, previous: { visits: 0 }, platforms: { web: 1 }, languages: { fr: 1 } });
     expect(o.days).toHaveLength(7);
     expect(o.days[6]).toMatchObject({ visits: 1, seconds: 105, house: 1, ranked: 0 });

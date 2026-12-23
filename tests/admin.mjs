@@ -37,6 +37,8 @@ const open = async (path) => {
   const page = await (await browser.createBrowserContext()).newPage();
   await page.setViewport({ width: 1366, height: 900 });
   page.on('pageerror', (e) => errors.push(e.message));
+  // Visits by automatic browsers aren't counted, and this test is about counting them.
+  await page.evaluateOnNewDocument(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   await page.goto(`http://localhost:4184/${path}`);
   return page;
 };
