@@ -1,6 +1,6 @@
 // Checks the real Supabase project named in .env.local with throwaway accounts, which it deletes again.
 // Usage: node tests/live.mjs
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
@@ -144,6 +144,45 @@ try {
   const entry = { id: randomUUID(), mode: 'ranked', opponent: 'Test Ben', won: true, my_score: 9, their_score: 4, midpoints: 1, played_at: new Date().toISOString() };
   check("can't make up results", !!(await a.db.from('match_history').insert(entry)).error);
   check('history is private', (await b.db.from('match_history').select('user_id')).data?.every((r) => r.user_id === b.id));
+
+  // Attacks, with accounts of their own so the limits don't disturb the checks above.
+  const [c, d] = await Promise.all([register('Test Cat'), register('Test Dan')]);
+  await Promise.all([
+    (async () => {
+      const room = await call(c.db, { op: 'create' }), joined = await call(d.db, { op: 'join', code: room.code });
+      const left = (await wallet(d.db)).coins;
+      const seen = new Promise((r) => { const t = setInterval(async () => { const { data } = await d.db.from('match_views').select('view').eq('match_id', room.id).maybeSingle(); if (data?.view.over) { clearInterval(t); r(data.view.winner === data.view.you); } }, 700); setTimeout(() => { clearInterval(t); r(false); }, 15_000); });
+      const gone = await call(c.db, { op: 'delete_account' });
+      made.splice(made.indexOf(c.db), 1);
+      check('deleting an account in the middle of a match works', !!joined.matchId && !gone.error, JSON.stringify([joined, gone]));
+      check('the opponent sees that they won', await seen);
+      check('the opponent is paid', (await wallet(d.db)).coins > left);
+      check('the deleted account is gone', !(await d.db.from('profiles').select('id').eq('id', c.id)).data.length);
+      check('the deleted account can\'t log in', !!(await connect().auth.signInWithPassword(c)).error);
+    })(),
+    (async () => {
+      const tries = []; for (let i = 0; i < 14; i++) tries.push((await call(b.db, { op: 'find', code: String(1000 + i) })).error ?? '');
+      check('guessing room codes is stopped', /Too many/.test(tries.at(-1)), tries.at(-1));
+      check("can't raise the limit", !!(await b.db.rpc('mp_gate', { p_uid: b.id, p_kind: 'code', p_max: 9999 })).error);
+      check('a made-up level is refused', (await call(a.db, { op: 'house', level: 'constructor' })).error === 'Unknown level.');
+      check('a huge request is refused', !!(await call(a.db, { op: 'sync', x: 'x'.repeat(20_000) })).error);
+    })(),
+    (async () => {
+      // A code from a phone, worked out here the way an authenticator app does.
+      const { data: f } = await a.db.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'test' });
+      const bits = [...f.totp.secret].map((x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x).toString(2).padStart(5, '0')).join('');
+      const secret = Buffer.from(bits.match(/.{8}/g).map((x) => parseInt(x, 2))), at = Buffer.alloc(8); at.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+      const h = createHmac('sha1', secret).update(at).digest(), o = h[19] & 15, code = String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+      const { error } = await a.db.auth.mfa.challengeAndVerify({ factorId: f.id, code });
+      check('a phone code can be switched on', !error, error?.message);
+      const why = async (db) => (await (await db.functions.invoke('admin', { body: { op: 'log' } })).error?.context?.json?.())?.error ?? '';
+      const thief = connect(); await thief.auth.signInWithPassword(a);
+      check('a password alone is stopped at the admin page', /code from your phone/.test(await why(thief)), await why(thief));
+      check('with the code, the normal check follows', /not an admin/.test(await why(a.db)), await why(a.db));
+      check('a password alone can\'t switch the code off', !!(await thief.auth.mfa.unenroll({ factorId: f.id })).error);
+      check('a password alone can\'t change the password', !!(await thief.auth.updateUser({ password: randomUUID() })).error);
+    })(),
+  ]);
 
   for (const db of made.splice(0)) check('delete account', !(await call(db, { op: 'delete_account' })).error);
   check("a deleted account can't log in", !!(await connect().auth.signInWithPassword(a)).error);
