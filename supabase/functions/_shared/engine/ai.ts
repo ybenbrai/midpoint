@@ -69,10 +69,10 @@ function jokerValue(mask: number): number {
   return 4 * Math.min(1, (open - 1) / 5);
 }
 
-/** Best point swing for the player holding `mine`, searching `depth` turns ahead. */
-function search(mask: number, steal: number, mine: number[], theirs: number[], depth: number): number {
+/** `jokers` marks the slots that hold one, which the matching card can take. Best point swing for the player holding `mine`, searching `depth` turns ahead. */
+function search(mask: number, jokers: number, mine: number[], theirs: number[], depth: number): number {
   if (depth === 0 || mask === FULL) return 0;
-  let best = -search(mask, -1, theirs, mine, depth - 1);
+  let best = -search(mask, jokers, theirs, mine, depth - 1);
   mine.forEach((rank, i) => {
     if (mine.indexOf(rank) !== i) return;
     const value = (m: number, s: number, gain: number, rest: number[]) => {
@@ -81,11 +81,11 @@ function search(mask: number, steal: number, mine: number[], theirs: number[], d
     if (rank === JOKER) {
       const cost = jokerValue(mask);
       const rest = mine.toSpliced(i, 1);
-      for (let s = 0; s < SLOTS; s++) if (!(mask & (1 << s))) value(mask | (1 << s), s, points(mask, s) - cost, rest);
+      for (let s = 0; s < SLOTS; s++) if (!(mask & (1 << s))) value(mask | (1 << s), jokers | (1 << s), points(mask, s) - cost, rest);
     } else if (!(mask & (1 << (rank - 1)))) {
-      value(mask | (1 << (rank - 1)), -1, points(mask, rank - 1), mine.toSpliced(i, 1));
-    } else if (steal === rank - 1) {
-      value(mask, -1, jokerValue(mask), mine.with(i, JOKER));
+      value(mask | (1 << (rank - 1)), jokers, points(mask, rank - 1), mine.toSpliced(i, 1));
+    } else if (jokers & (1 << (rank - 1))) {
+      value(mask, jokers & ~(1 << (rank - 1)), jokerValue(mask), mine.with(i, JOKER));
     }
   });
   return best;
@@ -101,6 +101,7 @@ const SWAP_MARGIN = 0.75;
  */
 function hard(view: PlayerView, options: Play[], rng: Rng): Action {
   const mask = maskOf(view);
+  const jokers = view.board.reduce((m, p, i) => (p?.card.rank === JOKER ? m | (1 << i) : m), 0);
   const seen = new Set([...view.hand, ...view.opponentHand, ...view.board.flatMap((p) => (p ? [p.card] : []))].map((c) => c.id));
   const unseen = createDeck().filter((c) => !seen.has(c.id)).map((c) => c.rank);
   const theirs = view.opponentHand.map((c) => c.rank);
@@ -115,25 +116,24 @@ function hard(view: PlayerView, options: Play[], rng: Rng): Action {
     const nextMask = mask | (1 << o.slot);
     const rest = isSteal ? ranks.with(i, JOKER) : ranks.toSpliced(i, 1);
     const gain = isSteal ? jokerValue(mask) : points(mask, o.slot) - (isJoker ? jokerValue(mask) : 0);
-    return { action: o, value: gain - average((d) => search(nextMask, isJoker ? o.slot : -1, theirs, isSteal ? rest : [...rest, ...d.slice(0, 1)], 2)) };
+    return { action: o, value: gain - average((d) => search(nextMask, isJoker ? jokers | (1 << o.slot) : jokers & ~(1 << o.slot), theirs, isSteal ? rest : [...rest, ...d.slice(0, 1)], 2)) };
   });
 
   if (view.deckCount > 0) {
     const held = ranks.filter((r) => r === JOKER).length * jokerValue(mask);
     rated.push({
       action: { type: 'discard' },
-      value: average((d) => -search(mask, -1, theirs, d, 2)) - held,
+      value: average((d) => -search(mask, jokers, theirs, d, 2)) - held,
     });
   }
   if (canSwap(view, view.you, view.deckCount)) {
     // Only a card with nowhere to go is worth paying to replace.
     const dead = view.hand.findIndex((c) => targetsFor(view, c).length === 0 && !view.justTraded.includes(c.id));
     if (dead >= 0) {
-      const steal = view.stealable[0] ?? -1;
       rated.push({
         action: { type: 'swap', cardId: view.hand[dead]!.id },
         value:
-          average((d) => search(mask, steal, ranks.with(dead, d[0] ?? ranks[dead]!), theirs, 3)) -
+          average((d) => search(mask, jokers, ranks.with(dead, d[0] ?? ranks[dead]!), theirs, 3)) -
           SWAP_COST - SWAP_MARGIN,
       });
     }

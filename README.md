@@ -81,7 +81,7 @@ Every request goes through the `admin` Edge Function, which checks that table fi
 - A card drawn by swapping can't be swapped again until your next turn.
 - Swapped and discarded cards leave the game. The deck is not reshuffled.
 - A match ends early only when the deck is empty and neither player can play. If just one is stuck, their turn is skipped.
-- A Joker can be taken with the matching card for two turns: first by the opponent, then by whoever played it.
+- A Joker on the table can be taken with the matching card at any time, by either player.
 - Sudden Death deals a new board and keeps the tied scores. The first midpoint wins.
 - Hands are face up for both players.
 - Bets use play money. The House costs 500, 2,000 or 5,000 by difficulty. Online, players meet in a venue with a fixed entry

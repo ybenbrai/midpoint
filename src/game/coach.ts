@@ -3,7 +3,7 @@ import { JOKER, other, scorePlacement, targetsFor, type Card, type PlayerView } 
 /** Short lessons for a player's first matches. Each is shown until the moment it describes has passed. */
 export const TIPS = {
   steal: 'Steal that Joker with the matching card',
-  back: 'Nobody stole your Joker. Take it back with the matching card',
+  back: 'Your Joker is still there. Take it back with the matching card',
   midpoint: '7 points! A card of yours fits right between two',
   place: 'Tap the glowing slot, or drag the card',
   joker: 'A Joker fits any open slot. Tap one',

@@ -73,13 +73,16 @@ export function scoreAt(filled: (slot: number) => boolean, slot: number): 2 | 4 
 
 export const scorePlacement = (board: GameState['board'], slot: number) => scoreAt((i) => board[i] !== null, slot);
 
-type Table = Pick<GameState, 'board' | 'stealable'>;
+type Table = Pick<GameState, 'board'>;
+
+const jokersOn = (board: GameState['board']) => board.flatMap((p, i) => (p?.card.rank === JOKER ? [i] : []));
 
 /** Slots this card may go to right now, including a steal. */
 export function targetsFor(table: Table, card: Card): number[] {
   if (card.rank === JOKER) return table.board.flatMap((p, i) => (p ? [] : [i]));
   const slot = card.rank - 1;
-  return !table.board[slot] || table.stealable.includes(slot) ? [slot] : [];
+  const there = table.board[slot];
+  return !there || there.card.rank === JOKER ? [slot] : [];
 }
 
 const canPlay = (table: Table, hand: Card[]) => hand.some((c) => targetsFor(table, c).length > 0);
@@ -168,7 +171,6 @@ export function applyAction(state: GameState, player: Player, action: Action, rn
     deck: state.deck.slice(need),
     scores: withAt(state.scores, player, points),
     midpoints: withAt(state.midpoints, player, points === 7 ? 1 : 0),
-    stealable: card.rank === JOKER ? [...state.stealable, slot] : state.stealable,
     last: { type: 'play', player, slot, card, points },
   };
   // Sudden Death: the first midpoint wins outright.
@@ -178,10 +180,7 @@ export function applyAction(state: GameState, player: Player, action: Action, rn
 
 function endTurn(played: GameState, rng: Rng): GameState {
   const mover = played.turn;
-  // The mover's older Joker has had both chances. The one just played, and the opponent's, stay open for the next turn.
-  const placed = played.last?.type === 'play' ? played.last.slot : undefined;
-  const open = played.stealable.filter((i) => played.board[i]?.card.rank === JOKER && (played.board[i].by !== mover || i === placed));
-  const s: GameState = { ...played, justTraded: [], stealable: open };
+  const s: GameState = { ...played, justTraded: [], stealable: jokersOn(played.board) };
   if (s.board.every(Boolean)) return finish(s, rng);
   const next = other(mover);
   if (s.deck.length > 0 || canPlay(s, s.hands[next])) return { ...s, turn: next };

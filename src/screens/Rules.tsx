@@ -56,7 +56,7 @@ export function Rules({ onBack }: { onBack: () => void }) {
         </Panel>
         <Panel demo={<Demo first={5} placed={{ 6: card(6, 3), 7: card(0, 0), 8: card(8, 0) }} held={card(7, 2)} over={7} far={[card(4, 2), card(2, 3), card(5, 3)]} />}>
           <p>{t('Jokers fit any open slot.')}</p>
-          <p>{t('The matching card can take a Joker off the table. Your opponent gets the first chance at yours. If they pass it up, you can take it back on your next turn. It scores nothing, but the Joker is yours.')}</p>
+          <p>{t('The matching card can take a Joker off the table at any time, no matter who played it. It scores nothing, but the Joker is yours.')}</p>
         </Panel>
       </div>
       <div className="mx-auto grid max-w-5xl gap-6 border-t border-line py-6 sm:grid-cols-2 lg:gap-16">

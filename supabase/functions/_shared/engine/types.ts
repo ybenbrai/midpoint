@@ -42,7 +42,7 @@ interface Shared {
   midpoints: [number, number];
   steals: [number, number];
   turn: Player;
-  /** Slots of Jokers that the matching card can take. The opponent gets the first chance, then whoever played it. */
+  /** Slots of Jokers on the board. The matching card can take them at any time, whoever played them. */
   stealable: number[];
   /** Cards drawn by trading this turn. They cannot be traded again until the next turn. */
   justTraded: number[];

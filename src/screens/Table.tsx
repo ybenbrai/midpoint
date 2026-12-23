@@ -198,7 +198,7 @@ export function Table({ onLeave }: { onLeave: () => void }) {
 
         {dragging && dragging.toward !== null && <DragGuide at={at} slot={dragging.toward} />}
 
-        <Status view={view} opponent={t.opponent.name} error={t.error ?? (offline && t.mode !== 'practice' ? say('No connection. Trying to reconnect') : null)} tip={tip && !dragging && !confirming ? say(TIPS[tip]) : null} hint={active && card && targets.length === 0 && !overSwap ? whyNot(view, card) : null} />
+        <Status view={view} opponent={t.opponent.name} error={t.error ?? (offline && t.mode !== 'practice' ? say('No connection. Trying to reconnect') : null)} tip={tip && !dragging && !confirming ? say(TIPS[tip]) : null} hint={active && card && targets.length === 0 && !overSwap ? say('Slot {0} is already filled', rankLabel(card.rank)) : null} />
       </div>
 
       <Effects />
@@ -265,13 +265,6 @@ function useCountdown(deadline: string | null): number | null {
   if (!deadline) return null;
   const left = Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
   return left <= 30 ? left : null;
-}
-
-/** Explains a card that has nowhere to go, since the Joker rules in particular are easy to misread. */
-function whyNot(view: PlayerView, card: Card): string {
-  const there = view.board[card.rank - 1];
-  if (there?.card.rank !== JOKER) return say('Slot {0} is already filled', rankLabel(card.rank));
-  return there.by === view.you ? say('Too late to take that Joker back') : say('Too late: a Joker can only be stolen right after it\'s played');
 }
 
 /** Arrows running inward from every side of the trade box. */

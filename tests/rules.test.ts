@@ -76,11 +76,18 @@ describe('Jokers', () => {
     expect(s.hands[1].map((c) => c.rank).sort()).toEqual([0, 1, 12, 2]);
     expect(s.turn).toBe(0);
   });
-  it('are safe once the opponent has taken a turn', () => {
-    let s = play(game(), 0, 0, 7);
-    s = play(s, 1, 1);
-    s = play(s, 0, 3);
-    expect(() => play(s, 1, 7)).toThrow(IllegalMove);
+  it('can be taken at any time, however long ago they were played', () => {
+    let s = play(game({ deck: Array.from({ length: 24 }, () => card(5)) }), 0, 0, 7);
+    s = applyAction(s, 1, { type: 'discard' }, Math.random);
+    s = applyAction(s, 0, { type: 'discard' }, Math.random);
+    s = { ...s, hands: [s.hands[0], [card(7), ...s.hands[1].slice(1)]] };
+    expect(s.stealable).toEqual([6]);
+    s = play(s, 1, 7);
+    expect([s.last!.type, s.steals, s.stealable]).toEqual(['steal', [0, 1], []]);
+  });
+  it('can be taken in a match that was dealt under the old rule', () => {
+    const s = { ...play(game(), 0, 0, 7), stealable: [] };
+    expect(play(s, 1, 7).last!.type).toBe('steal');
   });
   it('stay stealable while the opponent swaps', () => {
     const s = play(game({ scores: [0, 5] }), 0, 0, 7);
@@ -120,7 +127,7 @@ describe('swap and discard', () => {
     expect(n.scores).toEqual([0, 0]);
     expect(() => applyAction(n, 0, { type: 'swap', cardId: n.hands[0][1]!.id }, Math.random)).toThrow(IllegalMove);
   });
-  it('you can take your own Joker back if the opponent passed it up, but only on your next turn', () => {
+  it('you can take your own Joker back if the opponent passed it up', () => {
     let s = play(game({ deck: Array.from({ length: 16 }, () => card(5)) }), 0, 0, 7);
     s = applyAction(s, 1, { type: 'discard' }, Math.random);
     expect(s.stealable).toEqual([6]);
@@ -129,8 +136,6 @@ describe('swap and discard', () => {
     expect(back.steals).toEqual([0, 0]); // not a theft
     expect(back.hands[0].some((c) => c.rank === 0)).toBe(true);
     expect(back.stealable).toEqual([]);
-    s = applyAction(s, 0, { type: 'discard' }, Math.random);
-    expect(s.stealable).toEqual([]);
   });
   it('both players can have a Joker open at once', () => {
     const joker = { id: 900, rank: 0, suit: 1 as const };
@@ -139,7 +144,7 @@ describe('swap and discard', () => {
     s = applyAction(s, 1, { type: 'play', cardId: 900, slot: 10 }, Math.random);
     expect([...s.stealable].sort()).toEqual([10, 6]);
     s = applyAction(s, 0, { type: 'discard' }, Math.random);
-    expect(s.stealable).toEqual([10]); // yours has had both chances, theirs has one left
+    expect([...s.stealable].sort()).toEqual([10, 6]);
   });
   it('swap needs a point to spend', () => {
     const s = game();
