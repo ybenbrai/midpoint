@@ -78,7 +78,7 @@ async function run(name, [width, height]) {
   await page.waitForFunction(() => !document.querySelector('.invisible'), { timeout: 8000 });
   const open = await page.$$eval('[aria-label$="hand"]:not([aria-label="Your hand"]) [role=img]', (c) => c.map((e) => e.getAttribute('aria-label')));
   if (open.length !== 4 || !open.every((l) => /^Joker$| of /.test(l))) errors.push(`opponent hand is not open: ${open}`);
-  let moves = 0, drags = 0, midShot = false, jokerShot = false, popShot = false, tradeTested = false, putDownTested = false;
+  let moves = 0, drags = 0, jokerDrags = 0, midShot = false, jokerShot = false, popShot = false, tradeTested = false, putDownTested = false;
   const until = Date.now() + 120_000;
   while (Date.now() < until) {
     const s = await page.evaluate(() => ({
@@ -86,6 +86,7 @@ async function run(name, [width, height]) {
       status: document.querySelector('[role=status]')?.textContent ?? '',
       cards: [...document.querySelectorAll('[aria-label="Your hand"] button')].map((b) => b.getAttribute('aria-label')),
       filled: document.querySelectorAll('[data-slot] [data-card-id]').length,
+      board: [...document.querySelectorAll('[data-slot] [data-card-id]')].map((e) => e.dataset.cardId).join(),
     }));
     if (s.tied) { await click('Play on'); await sleep(600); continue; }
     if (s.over) break;
@@ -129,6 +130,17 @@ async function run(name, [width, height]) {
         await (await page.$(where)).click({ button: 'right' }); await sleep(100);
         if (await selected() !== 0) errors.push(`right-click on ${where} did not deselect`);
       }
+      // A second click on any card puts it back too, and never plays it.
+      const board = () => page.$$eval('[data-slot] [data-card-id]', (c) => c.length);
+      const full = await board();
+      for (let i = 0; i < s.cards.length; i++) {
+        const card = (await page.$$('[aria-label="Your hand"] button'))[i];
+        for (const want of [1, 0]) {
+          await card.evaluate((b) => b.click()); await sleep(80);
+          if (await selected() !== want) errors.push(`click on ${s.cards[i]}: ${want ? 'not selected' : 'not put back'}`);
+        }
+      }
+      if (await board() !== full) errors.push('a second click played the card');
     }
     let played = false;
     for (let i = 0; i < s.cards.length && !played; i++) {
@@ -153,13 +165,17 @@ async function run(name, [width, height]) {
         // The guide shows once the drag has registered, which can take a few frames on a busy machine.
         await page.waitForSelector('.guide', { timeout: 3000 }).catch(() => errors.push(`${s.cards[i]} never lifted`));
         if (touch) await finger('touchMove', to[0] + 1, to[1]); else await page.mouse.move(to[0] + 1, to[1]);
-        await page.waitForSelector('.ghost', { timeout: 2000 }).catch(() => errors.push(`no ghost preview for ${s.cards[i]}`));
+        await page.waitForSelector('.ghost', { timeout: 2000 }).catch(async () => {
+          const seen = await page.evaluate(() => ({ status: document.querySelector('[role=status]')?.textContent, guide: !!document.querySelector('.guide'), aimed: document.querySelector('.slot-aimed')?.dataset.slot, trade: !!document.querySelector('.area-trade-over') }));
+          errors.push(`no ghost preview for ${s.cards[i]}, from ${from.map(Math.round)} to ${to.map(Math.round)}: ${JSON.stringify(seen)}`);
+          await shot('no-ghost');
+        });
         if (drags === 0) { await sleep(250); await shot('drag'); }
         if (touch) await finger('touchEnd'); else await page.mouse.up();
-        if (!s.status.includes('steal the Joker')) {
-          await page.waitForFunction((n) => document.querySelectorAll('[data-slot] [data-card-id]').length !== n, { timeout: 4000 }, s.filled)
-            .catch(() => errors.push(`drag of ${s.cards[i]} did not land`));
-        }
+        // Which cards lie there, not how many: a Joker that is stolen or taken back leaves the number the same.
+        await page.waitForFunction((was) => [...document.querySelectorAll('[data-slot] [data-card-id]')].map((e) => e.dataset.cardId).join() !== was, { timeout: 4000 }, s.board)
+          .catch(() => errors.push(`drag of ${s.cards[i]} did not land. Before: ${s.status}`));
+        if (/the Joker on/.test(s.status)) jokerDrags++;
         drags++;
       } else await target.evaluate((b) => b.click());
       if (!popShot && moves > 2) { popShot = true; await sleep(650); await shot('score'); }
@@ -179,7 +195,7 @@ async function run(name, [width, height]) {
     await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('match missing from history');
     await page.reload(); await page.waitForSelector('h1'); await sleep(200); await click('Guest'); await sleep(200); if (!(await page.$('main li'))) errors.push('history lost on reload'); }
   await context.close();
-  console.log(`${name}: ended=${ended} moves=${moves} traded=${tradeTested} drags=${drags} ${errors.length ? `PROBLEMS\n  ${errors.join('\n  ')}` : 'ok'}`);
+  console.log(`${name}: ended=${ended} moves=${moves} traded=${tradeTested} drags=${drags} (${jokerDrags} with a Joker to win) ${errors.length ? `PROBLEMS\n  ${errors.join('\n  ')}` : 'ok'}`);
   return errors.length;
 }
 const results = await Promise.allSettled(Object.entries(sizes).map(([n, s]) => run(n, s)));

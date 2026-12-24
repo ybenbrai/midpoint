@@ -126,11 +126,8 @@ export function Table({ onLeave }: { onLeave: () => void }) {
     setDragging((d) => (d && d.card.id === c.id && d.toward === toward ? d : { card: c, toward }));
   };
   const play = (c: Card, slot: number) => { clear(); t.act({ type: 'play', cardId: c.id, slot }); };
-  const tap = (c: Card) => {
-    if (c.id !== t.selected) return t.select(c.id);
-    if (onlySlot !== null) return play(c, onlySlot);
-    t.select(null);
-  };
+  // The first tap picks a card up, the second puts it back. Only a slot or a drag plays it.
+  const tap = (c: Card) => t.select(c.id === t.selected ? null : c.id);
   const drop = (c: Card, p: Point) => {
     const overTrade = overSwapZone(p);
     const slot = overTrade ? null : slotUnder(p, targetsFor(view, c));
